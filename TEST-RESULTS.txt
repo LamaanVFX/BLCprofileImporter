@@ -1,0 +1,12 @@
+Offline verification against supplied OneClient 1.8.9 archives and Badlion export:
+- Java compilation succeeded; runtime mod JAR contains only importer classes, resources and mixin metadata (no compile stubs).
+- Converted 34 distinct files in a disposable profile copy, with 35 conversion write operations.
+- All seven hotbar-family HUD configs: fixed GUI scale 2.0, custom multiplier 1.2199999988, effective physical scale target 2.44.
+- BetterScreens container integer scale: 3 (rounded from BLC 2 x 1.27 = 2.54).
+- Disabled source HitColor correctly disables entity tint.
+- Synthetic enabled HitColor with signed alpha -56 produced RGBA [12,34,56,200], with per-damage-type override disabled.
+- Multi-profile discovery found two separate named profiles in a test ZIP.
+- Cera profile bytes unchanged, existing mod JARs untouched.
+- Freelook removed from cloned disabled-mods list when BLC perspective was enabled.
+- OneConfig ProfilesKt import menu and importArchive target signatures and MenuAction constructor inspected from actual OneConfig 1.10.4 JAR.
+Not run in Minecraft: native UI click, profile activation, visual layout/scale parity and rendering interactions remain to be verified.

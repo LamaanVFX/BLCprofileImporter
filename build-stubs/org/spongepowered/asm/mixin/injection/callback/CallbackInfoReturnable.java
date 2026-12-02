@@ -1,0 +1,1 @@
+package org.spongepowered.asm.mixin.injection.callback; public class CallbackInfoReturnable<T> extends CallbackInfo { public T getReturnValue(){throw new UnsupportedOperationException("compile stub");} public void setReturnValue(T value){throw new UnsupportedOperationException("compile stub");} }

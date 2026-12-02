@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "blcprofileimporter",
+  "version": "1.1.0",
+  "name": "BLC Profile Importer",
+  "description": "Import Badlion ZIP profiles from the native OneConfig profile menu into EvergreenHUD, VanillaHUD and installed mod settings.",
+  "authors": [
+    "TenshiKiller"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "blcimport.Client"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.8.9",
+    "oneconfigv1": "1.10.4",
+    "evergreenhud": ">=3.10.2",
+    "vanillahud": ">=3.5.22"
+  },
+  "mixins": [
+    "blcprofileimporter.mixins.json"
+  ]
+}

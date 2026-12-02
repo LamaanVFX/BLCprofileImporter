@@ -1,0 +1,1 @@
+package org.spongepowered.asm.mixin; import java.lang.annotation.*; @Retention(RetentionPolicy.CLASS) @Target(ElementType.TYPE) public @interface Mixin { String[] targets() default {}; boolean remap() default true; }
