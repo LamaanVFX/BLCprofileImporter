@@ -10,3 +10,11 @@ Offline verification against supplied OneClient 1.8.9 archives and Badlion expor
 - Freelook removed from cloned disabled-mods list when BLC perspective was enabled.
 - OneConfig ProfilesKt import menu and importArchive target signatures and MenuAction constructor inspected from actual OneConfig 1.10.4 JAR.
 Not run in Minecraft: native UI click, profile activation, visual layout/scale parity and rendering interactions remain to be verified.
+
+1.1.1 hotbar-group update:
+- Rebuilt from the original 1.1.0 source archive with no changes to existing mappings outside the hotbar-group path.
+- Recompiled successfully for Java 8 and verified JAR contents.
+- Actual Badlion profile: all seven native VanillaHUD files now share the native vanillahud-hotbar group and effective physical scale 2.44 (2 x 1.22), with explicit anchor chain. Cera config remains byte-identical.
+- Standalone HotbarGroupTest passed four scale combinations (2 x 1.22, 3 x 1.75, 2 x 1.22 with host GUI 3, 1 x 0.75 with host GUI 4); also checks stale anchors, missing elements, unchanged unrelated HUD, preserved lock preference and repeated imports.
+- Checked native group registration, scale formula and vanilla element anchor relationships against the supplied OneConfig 1.10.4 and VanillaHUD 3.5.22 JARs.
+- Runtime GUI scale lookup, native group editor interaction and final in-game rendering have not been exercised inside Minecraft. If runtime lookup fails, anchor gaps use reference GUI scale 2.

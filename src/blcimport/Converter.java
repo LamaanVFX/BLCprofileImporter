@@ -75,9 +75,63 @@ public final class Converter {
  void guiScales()throws IOException{
  Map<String,Object> m=m("guiMod");if(!enabled(m))return;
  double base=guiBase(m,"hotbarScale"),bonus=guiBonus(m,"hotbarBonusScaling");
- for(String n:new String[]{"hotbar","health","armor","hunger","air","experience","experience-level"})file("huds/vanillahud-"+n+".json",(h,b)->{double old=num(h.get("customScale"),1);h.put("useGuiScale",false);h.put("fixedGuiScale",base);h.put("customScale",bonus);ifHas(h,"textScale",1.0);ifHas(h,"ignoreModScale",true);if(!n.equals("hotbar")&&old>0){double ratio=bonus/old;for(String k:new String[]{"relativeX","relativeY","anchorOffsetX","anchorOffsetY"})ifHas(h,k,num(h.get(k),0)*ratio);}},"guiMod");
+ hotbarGroup(base,bonus);
  file("betterscreens.json",(h,b)->{ifHas(h,"enabled",true);ifHas(h,"containerScale",(int)Math.round(guiBase(b,"inventoryScale")*guiBonus(b,"inventoryBonusScaling")));ifHas(h,"useModernScaling",false);},"guiMod");
  report.add("GUI hotbar: fixed GUI scale "+base+" x "+bonus+" = "+(base*bonus)+" physical scale. BetterScreens container scale is rounded to an integer; individual fractional container sizes are not supported by BetterScreens.");
+ }
+ // OneConfig anchor offsets are measured in the current GUI's logical pixels.
+ // The CLI defaults to the supplied profile's 2x reference GUI; the client supplies the live scale.
+ double hostGuiScale=2.0;
+ private static final String[][] HOTBAR_GROUP={
+  {"hotbar","HotbarHud","","TopLeft","Bottom","0","0","0"},
+  {"experience","ExperienceBarHud","hotbar","Top","Bottom","-2","0","24"},
+  {"health","HealthHud","experience","TopLeft","BottomLeft","-1","-91","30"},
+  {"hunger","HungerHud","experience","TopRight","BottomRight","-1","91","30"},
+  {"armor","ArmorHud","health","TopLeft","BottomLeft","-1","-91","40"},
+  {"air","AirHud","hunger","TopRight","BottomRight","-1","91","40"},
+  {"experience-level","ExperienceLevelHud","experience","Top","Bottom","3","0","26"}
+ };
+ void hotbarGroup(double base,double bonus)throws IOException{
+  double scale=base*bonus/hostGuiScale;
+  Set<String> customized=new LinkedHashSet<>();
+  Path customizedFile=dir.resolve("vanillahud-customized");
+  if(Files.isRegularFile(customizedFile))customized.addAll(Files.readAllLines(customizedFile,StandardCharsets.UTF_8));
+  for(String[] part:HOTBAR_GROUP){
+   String name=part[0],id="vanillahud-"+name+".json";
+   Path path=dir.resolve("huds").resolve(id);
+   boolean exists=Files.isRegularFile(path);
+   Map<String,Object> h=exists?read(path):newHud(VH+part[1]);
+   if(h.isEmpty())throw new IOException("Invalid hotbar HUD: "+id);
+   String before=exists?Json.write(h):"";
+   h.put("hudClass",VH+part[1]);h.put("id",id);
+   h.put("groupPath","vanillahud-hotbar");
+   h.put("section",typed("Section","BottomCenter"));
+   h.put("useGuiScale",false);h.put("fixedGuiScale",base);h.put("customScale",bonus);
+   h.put("textScale",1.0);h.put("ignoreModScale",true);h.put("ignoreModPosition",true);
+   h.put("anchorTargetId",part[2].isEmpty()?"":"huds/vanillahud-"+part[2]+".json");
+   h.put("anchorPoint",typed("HudAnchor",part[3]));
+   h.put("selfAnchorPoint",typed("HudAnchor",part[4]));
+   h.put("growthAnchor",typed("HudAnchor",part[4]));
+   h.put("anchorOffsetX",0.0);h.put("anchorOffsetY",Double.parseDouble(part[5])*scale);
+   h.put("relativeX",Double.parseDouble(part[6])*scale);h.put("relativeY",Double.parseDouble(part[7])*scale);
+   h.put("snapEdgeX",typed("HudSnapEdge","None"));h.put("snapEdgeY",typed("HudSnapEdge","None"));
+   h.put("posSchema",1);h.put("movedByPlayer",true);h.put("hidden",false);
+   h.put("side",0);h.put("reverseDirection",false);h.put("staticWidth",false);
+   if(name.equals("health")||name.equals("armor"))h.put("fillSide",0);
+   if(name.equals("hunger")||name.equals("air"))h.put("fillSide",1);
+   // Remove inherited padding so the anchors track the actual vanilla sprite bounds.
+   for(String pad:new String[]{"padTop","padBottom","padLeft","padRight"})h.put(pad,0.0);
+   if(!exists){h.put("showBackground",false);h.put("borderEnabled",false);if(name.equals("experience-level"))h.put("textColor",-8323296);}
+   if(!before.equals(Json.write(h))){write(path,h);changed++;}
+   customized.add(id);
+  }
+  // VanillaHUD uses this list to distinguish deliberately configured layouts from defaults.
+  List<String> entries=new ArrayList<>(customized);
+  if(!Files.isRegularFile(customizedFile)||!Files.readAllLines(customizedFile,StandardCharsets.UTF_8).equals(entries)){
+   Files.write(customizedFile,entries,StandardCharsets.UTF_8);changed++;
+  }
+  handled.add("guiMod");
+  report.add("Hotbar group: all 7 elements use native vanillahud-hotbar group, uniform physical scale "+base*bonus+", explicit vanilla anchors and scaled gaps (host GUI scale "+hostGuiScale+").");
  }
  void copyBool(Map<String,Object> h,String hk,Map<String,Object> m,String mk){if(m.containsKey(mk))ifHas(h,hk,bool(m.get(mk),false));}
  void copyNum(Map<String,Object> h,String hk,Map<String,Object> m,String mk,double min,double max){if(m.containsKey(mk))ifHas(h,hk,clamp(num(m.get(mk),num(h.get(hk),min)),min,max));}

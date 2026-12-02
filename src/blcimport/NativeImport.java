@@ -13,6 +13,17 @@ public final class NativeImport {
         catch(InvocationTargetException e){Throwable cause=e.getCause();if(cause instanceof Exception)throw (Exception)cause;throw e;}
     }
     private static String safe(String s){s=s.replaceAll("[^A-Za-z0-9 _-]","_").trim();if(s.length()>40)s=s.substring(0,40);return s.isEmpty()?"Profile":s;}
+    private static double currentGuiScale(){
+        try{
+            Method compatibility=Class.forName("org.polyfrost.oneconfig.api.platform.v1.Platform").getMethod("compatibility");
+            Object platform=compatibility.invoke(null);
+            Method options=compatibility.getReturnType().getMethod("options");
+            Object settings=options.invoke(platform);
+            double scale=((Number)options.getReturnType().getMethod("getGuiScale").invoke(settings)).doubleValue();
+            if(Double.isFinite(scale)&&scale>0)return scale;
+        }catch(ReflectiveOperationException|LinkageError e){System.err.println("[BLC Importer] GUI scale unavailable: "+e);}
+        return 2.0;
+    }
     public static List<String> importZip(Path zip,boolean activate,boolean requireBLC)throws Exception {
         List<Converter.Profile> profiles=Converter.loadAll(zip);
         if(profiles.isEmpty()){if(requireBLC)throw new IllegalArgumentException("No Badlion profiles found in ZIP");return Collections.emptyList();}
@@ -26,7 +37,7 @@ public final class NativeImport {
                 Path dir=(Path)call("profileDir",new Class<?>[]{String.class},name);
                 Path original=(Path)call("profileDir",new Class<?>[]{String.class},source);
                 if(!Files.isDirectory(dir)||dir.toRealPath().equals(original.toRealPath()))throw new IllegalStateException("Clone directory is invalid");
-                Converter converter=new Converter(profile,dir);converter.convert();if(converter.changed==0)throw new IllegalStateException("No compatible configuration files found");
+                Converter converter=new Converter(profile,dir);converter.hostGuiScale=currentGuiScale();converter.convert();if(converter.changed==0)throw new IllegalStateException("No compatible configuration files found");
                 names.add(name);report.add("Imported: "+name+" from "+source+" ("+converter.changed+" conversion operations)");report.addAll(converter.report);report.add("");
             }catch(Exception e){if(cloned)try{call("deleteProfile",new Class<?>[]{String.class},name);}catch(Exception cleanup){e.addSuppressed(cleanup);}for(String created:names)try{call("deleteProfile",new Class<?>[]{String.class},created);}catch(Exception cleanup){e.addSuppressed(cleanup);}throw e;}
         }

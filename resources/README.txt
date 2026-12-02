@@ -1,4 +1,4 @@
-BLC Profile Importer 1.1.0 for OneClient / Ornithe 1.8.9
+BLC Profile Importer 1.1.1 for OneClient / Ornithe 1.8.9
 
 Install alongside OneConfig 1.10.4, EvergreenHUD 3.10.2 and VanillaHUD 3.5.22.
 Remove the 1.0.0 importer before installation. Other mods remain unchanged.
@@ -25,3 +25,12 @@ and sub-options are not reproduced. No network or external code downloading.
 
 Tested offline against supplied archives; native UI hook inspected against the
 installed OneConfig bytecode, not tested in a running Minecraft client.
+
+1.1.1: Hotbar group import explicitly rebuilds all seven native VanillaHUD
+members with equal fixed GUI scale and bonus, canonical bottom-center anchors,
+vanilla relative spacing, and the current Minecraft GUI scale for anchor gaps.
+It replaces the cloned hotbar group's independent positions and rotations;
+all unrelated HUD settings are preserved by this hotbar-specific change.
+To apply to a previously imported profile, re-import the original Badlion ZIP.
+The native group editor can resize the members together; individual HUD controls
+remain available. The import does not install a permanent scale-lock hook.

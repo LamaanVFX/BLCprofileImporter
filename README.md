@@ -1,4 +1,4 @@
-# BLC Profile Importer 1.1.0
+# BLC Profile Importer 1.1.1
 
 Minecraft 1.8.9, Ornithe/Fabric, OneConfig 1.10.4.
 See `resources/README.txt` for installation, import behavior and known limits.
@@ -13,3 +13,6 @@ After building, use `java -cp build/classes blcimport.Converter profile.zip path
 
 ## Tests
 The included `tests/ArchiveTest.java` checks a multi-profile ZIP with folders First and Second (each with a valid BLC data.json and info.json). Compile with `javac --release 8 -cp build/classes -d build/tests tests/ArchiveTest.java`, then run `java -cp build/classes:build/tests blcimport.ArchiveTest multi.zip` (use `;` on Windows). No private profile data is bundled. `TEST-RESULTS.txt` summarizes the actual offline checks performed. The native UI and renderer behavior require in-game testing.
+
+## Hotbar group regression (1.1.1)
+After building, run `javac --release 8 -cp build/classes -d build/tests tests/HotbarGroupTest.java` and `java -cp build/classes:build/tests blcimport.HotbarGroupTest` (use `;` on Windows). This checks matching group membership, scale, anchor graph, proportional gaps, missing-element restoration, preservation of unrelated data and idempotence at four different scale combinations. The CLI assumes a host GUI scale of 2; the client importer reads the live OneConfig GUI scale when possible.
