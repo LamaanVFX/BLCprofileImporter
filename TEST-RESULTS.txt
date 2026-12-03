@@ -1,20 +1,109 @@
-Offline verification against supplied OneClient 1.8.9 archives and Badlion export:
-- Java compilation succeeded; runtime mod JAR contains only importer classes, resources and mixin metadata (no compile stubs).
-- Converted 34 distinct files in a disposable profile copy, with 35 conversion write operations.
-- All seven hotbar-family HUD configs: fixed GUI scale 2.0, custom multiplier 1.2199999988, effective physical scale target 2.44.
-- BetterScreens container integer scale: 3 (rounded from BLC 2 x 1.27 = 2.54).
-- Disabled source HitColor correctly disables entity tint.
-- Synthetic enabled HitColor with signed alpha -56 produced RGBA [12,34,56,200], with per-damage-type override disabled.
-- Multi-profile discovery found two separate named profiles in a test ZIP.
-- Cera profile bytes unchanged, existing mod JARs untouched.
-- Freelook removed from cloned disabled-mods list when BLC perspective was enabled.
-- OneConfig ProfilesKt import menu and importArchive target signatures and MenuAction constructor inspected from actual OneConfig 1.10.4 JAR.
-Not run in Minecraft: native UI click, profile activation, visual layout/scale parity and rendering interactions remain to be verified.
+BLC Profile Importer v1.4.2 — universal source-grid decoding
 
-1.1.1 hotbar-group update:
-- Rebuilt from the original 1.1.0 source archive with no changes to existing mappings outside the hotbar-group path.
-- Recompiled successfully for Java 8 and verified JAR contents.
-- Actual Badlion profile: all seven native VanillaHUD files now share the native vanillahud-hotbar group and effective physical scale 2.44 (2 x 1.22), with explicit anchor chain. Cera config remains byte-identical.
-- Standalone HotbarGroupTest passed four scale combinations (2 x 1.22, 3 x 1.75, 2 x 1.22 with host GUI 3, 1 x 0.75 with host GUI 4); also checks stale anchors, missing elements, unchanged unrelated HUD, preserved lock preference and repeated imports.
-- Checked native group registration, scale formula and vanilla element anchor relationships against the supplied OneConfig 1.10.4 and VanillaHUD 3.5.22 JARs.
-- Runtime GUI scale lookup, native group editor interaction and final in-game rendering have not been exercised inside Minecraft. If runtime lookup fails, anchor gaps use reference GUI scale 2.
+Root cause confirmed in v1.4.1 source: SourceViewport.detect() returned null
+for source heights <=1080 and required two boxes with matching high-resolution
+metadata. Ambiguous profiles were sent to legacy physical-coordinate decoding.
+Actual supplied 1080p profiles contain quadrant-local anchor offsets on a
+640x360 lattice and physical box sizes. The supplied 1440p profile uses
+854x480 anchor offsets, with mixed 1920x1080/2562x1440 box metadata.
+
+Changes:
+- No source-resolution gate or profile name/fingerprint. Source canvas candidates
+  come from the display metadata and each box. Score lattice, quadrant consistency,
+  source metadata support and independent standalone-key spacing.
+- Normalize both axes and preserve size units; detect distinct local box canvases
+  and physical-axis evidence separately. Reconstruct standalone keystroke groups
+  for either source format, including 1080p.
+- Replaced the former named-HUD layout repair heuristics with a conservative
+  geometric repair of genuinely overlapping aligned stacks when original offsets
+  demonstrate a compact gap. Exact mode retains decoded overlaps. Existing
+  CounterLayout measured adjacency and hotbar-neighbour logic retained.
+- Unchanged control-preservation, mod setting mapping, native HUD apply, responsive
+  geometry, hotbar and OneConfig/VanillaHUD compatibility code.
+
+Actual decoded 1080p source examples (physical 1920x1080 reference):
+Banjee FPS left 604, TPS left 17, Ping left 144, Reach left 1200;
+Keystrokes top 11 and CPS top 129. Main Shader Ping left 608.5, Reach left 1199,
+Y-only coordinate top 965; default repair restores a demonstrated 6-pixel
+FPS/CPS gap. The supplied 1440p BanjeeRL independently expected rectangles
+continue to pass. No profile names are used by the decoder.
+
+Verification: JDK compilation targeting Java 8 succeeded. All 16 standalone
+regression suites passed. 11 available BLC ZIP inputs (including duplicates and
+previously corrected copies), tested as full disposable copies of the supplied
+OneClient Main profile at 1920x1080 and 2560x1440, GUI scales 2 and 3.
+44 complete conversions, 320 full-profile HUD rectangle checks and 3003 non-HUD
+file comparisons across destination resolutions. Cera configuration unchanged.
+1296 synthetic rectangle/viewport cases cover source grids, both resolutions,
+all 9 anchors, physical coordinates, stale metadata, missing display metadata,
+and exports with and without standalone keystrokes. Native placement tested
+using API mocks, not a running Minecraft instance.
+
+Limitations: Source coordinate encodings can be mathematically ambiguous when
+different lattices fit the same samples, especially sparse exports or stale
+metadata. The decoder uses evidence, not certainty. Unknown formats and missing
+positions cannot be guaranteed. The survival ZIP does not contain dimensioned
+saved HUD boxes, so there is no geometry to recover in that case. Actual in-game
+rendering, including live behavior on different hardware and GUI scales, remains
+unverified. Re-import original ZIPs to regenerate layout state.
+
+Standalone test outputs:
+
+ArchiveTest: exit 0
+Multi-profile discovery passed
+
+EditorScaleTest: exit 0
+Editor scale: 16 physical/viewport combinations; solid BlockHighlight endpoints passed.
+
+GeometryRegressionTest: exit 0
+Source rectangle, actual Banjee keystroke geometry and shared color, and optional Old Animations override regression passed.
+
+HotbarGroupTest: exit 0
+Hotbar grouping regression: 4 scale combinations passed.
+
+HudImportTest: exit 0
+HUD layout/style regression passed: three contrasting styles, resolution change, and all nine quadrants.
+
+LiveScaleRegressionTest: exit 0
+Live queue regression: all seven members, unchanged Container Scale, disabled GUIMod, nested key bounds, and inactive black Nametag color passed.
+
+PotionColorTest: exit 0
+Banjee.zip: name #FFFFFFFF, timer #FFAAAAFF
+main shader.zip: name #FFFFFFFF, timer #FFFFAAAA
+main shader(1).zip: name #FFFFFFFF, timer #FFFFAAAA
+Cloned Profile .zip: name #FFFFFFFF, timer #FFFFAAAA
+clean.zip: name #FFFFFFFF, timer #FFFFAAAA
+alt shader.zip: name #FFFFFFFF, timer #FFFFAAAA
+no shader.zip: name #FFFFFFFF, timer #FFFFAAAA
+survival.zip: name #FFFFFFFF, timer #FFAAAAFF
+Banjee-reference-layout.zip: name #FFFFFFFF, timer #FFAAAAFF
+Banjee-screenshot-layout-v2.zip: name #FFFFFFFF, timer #FFAAAAFF
+BanjeeRL (1).zip: name #FFFFFFFF, timer #FFAAAAFF
+Potion regression passed: missing global scope, signed RGBA, independent per-effect overrides, stale overrides reset, 11 ZIP fixtures.
+
+ProfileIsolationTest: exit 0
+Profile isolation: Banjee -> Main -> Banjee, absent/disabled HUDs, boss text-only/hidden, particle multipliers and reset, potion leading-edge position passed.
+
+RefinementTest: exit 0
+Refinement regression passed: 27 viewport/quadrant placements, edge clamp, all four key colors, row state, contrasting nametag and BlockHighlight settings.
+
+RepairLayoutTest: exit 0
+Adaptive layout: 40 measured viewport cases, 1080p decoded layouts, source overlap policy and profile-name independence passed.
+
+UniversalLayoutTest: exit 0
+Universal layout: 25 viewport cases, public native API mock, source hotbar adjacency, 11 profiles and 260 exported rectangles verified.
+
+VisualSettingsTest: exit 0
+Visual settings: 11 actual ZIPs + 4 synthetic sequential cases passed (including unchanged replay, grayscale, hurtcam reverse/reset, TOML comments).
+
+ControlsAndResolutionTest: exit 0
+Controls and resolution: 22 recipient/profile permutations, 9 GUI scale transitions, native geometry-only reflow and manual edit protection passed.
+
+HighResolutionProfileTest: exit 0
+High-resolution source: 8 independently expected rectangles, 5 enabled standalone keys, 16 native viewport cases, 10 additional profile parses and physical-grid negative case passed.
+
+SourceGridTest: exit 0
+Source grid: 1296 independent rectangle/viewport cases, 1080p/1440p, physical/local, stale metadata, missing display, with and without key siblings passed.
+
+FullProfileGridTest: exit 0
+Full profile matrix: 44 complete imports; 320 HUD rectangle checks; 3003 non-HUD file comparisons across destination resolutions; Cera unchanged.

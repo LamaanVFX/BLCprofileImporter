@@ -31,8 +31,8 @@ public final class HotbarGroupTest {
                 check((PARENTS[i].isEmpty()?"":"huds/"+id(PARENTS[i])).equals(h.get("anchorTargetId")),NAMES[i]+" parent");
                 check(TARGETS[i].equals(Converter.value(h.get("anchorPoint"))),NAMES[i]+" target");
                 check(SELVES[i].equals(Converter.value(h.get("selfAnchorPoint"))),NAMES[i]+" self");
-                check(Boolean.FALSE.equals(h.get("useGuiScale")),NAMES[i]+" fixed GUI scale");
-                close(h.get("fixedGuiScale"),base,NAMES[i]+" base");close(h.get("customScale"),bonus,NAMES[i]+" bonus");
+                check(Boolean.TRUE.equals(h.get("useGuiScale")),NAMES[i]+" fixed GUI scale");
+                close(h.get("fixedGuiScale"),base,NAMES[i]+" base");close(h.get("customScale"),base*bonus/host,NAMES[i]+" editor scale");
                 close(h.get("anchorOffsetY"),GAPS[i]*base*bonus/host,NAMES[i]+" gap");
                 close(h.get("textScale"),1,NAMES[i]+" text");
                 check(Boolean.FALSE.equals(h.get("hidden")),NAMES[i]+" visibility");

@@ -13,7 +13,7 @@ public final class NativeImport {
         catch(InvocationTargetException e){Throwable cause=e.getCause();if(cause instanceof Exception)throw (Exception)cause;throw e;}
     }
     private static String safe(String s){s=s.replaceAll("[^A-Za-z0-9 _-]","_").trim();if(s.length()>40)s=s.substring(0,40);return s.isEmpty()?"Profile":s;}
-    private static double currentGuiScale(){
+    static double currentGuiScale(){
         try{
             Method compatibility=Class.forName("org.polyfrost.oneconfig.api.platform.v1.Platform").getMethod("compatibility");
             Object platform=compatibility.invoke(null);
@@ -28,6 +28,7 @@ public final class NativeImport {
         List<Converter.Profile> profiles=Converter.loadAll(zip);
         if(profiles.isEmpty()){if(requireBLC)throw new IllegalArgumentException("No Badlion profiles found in ZIP");return Collections.emptyList();}
         String source=(String)call("activeProfile",new Class<?>[0]);
+        LocalControls.Snapshot controls=LocalControls.capture();
         Path root=(Path)Class.forName(CM).getField("PROFILES_DIR").get(null);
         List<String> names=new ArrayList<>();List<String> report=new ArrayList<>();
         for(Converter.Profile profile:profiles){String base="BLC - "+safe(profile.name),name=base;int suffix=2;
@@ -37,9 +38,10 @@ public final class NativeImport {
                 Path dir=(Path)call("profileDir",new Class<?>[]{String.class},name);
                 Path original=(Path)call("profileDir",new Class<?>[]{String.class},source);
                 if(!Files.isDirectory(dir)||dir.toRealPath().equals(original.toRealPath()))throw new IllegalStateException("Clone directory is invalid");
-                Converter converter=new Converter(profile,dir);converter.hostGuiScale=currentGuiScale();converter.convert();if(converter.changed==0)throw new IllegalStateException("No compatible configuration files found");
-                names.add(name);report.add("Imported: "+name+" from "+source+" ("+converter.changed+" conversion operations)");report.addAll(converter.report);report.add("");
-            }catch(Exception e){if(cloned)try{call("deleteProfile",new Class<?>[]{String.class},name);}catch(Exception cleanup){e.addSuppressed(cleanup);}for(String created:names)try{call("deleteProfile",new Class<?>[]{String.class},created);}catch(Exception cleanup){e.addSuppressed(cleanup);}throw e;}
+                Converter converter=new Converter(profile,dir);converter.hostGuiScale=currentGuiScale();LiveHudImport.dimensions(converter);converter.repairLayout=LayoutRepair.enabledAtRuntime();converter.convert();if(converter.changed==0&&converter.liveHuds.isEmpty()&&converter.liveConfigs.isEmpty())throw new IllegalStateException("No compatible configuration files found");
+                controls.seed(name); // local recipient controls, never source-profile controls
+                LiveHudImport.stage(name,converter.liveHuds,converter.liveConfigs);names.add(name);report.add("Imported: "+name+" from "+source+" ("+converter.changed+" conversion operations)");report.addAll(converter.report);report.add("");
+            }catch(Exception e){LiveHudImport.discard(name);for(String created:names)LiveHudImport.discard(created);if(cloned)try{call("deleteProfile",new Class<?>[]{String.class},name);}catch(Exception cleanup){e.addSuppressed(cleanup);}for(String created:names)try{call("deleteProfile",new Class<?>[]{String.class},created);}catch(Exception cleanup){e.addSuppressed(cleanup);}throw e;}
         }
         Path folder=Paths.get("blc-import");Files.createDirectories(folder);Files.write(folder.resolve("last-import.txt"),report,StandardCharsets.UTF_8);
         // Multiple imported profiles are kept separate; select the first one only.
