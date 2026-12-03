@@ -22,6 +22,7 @@ public final class MissingPositionTest {
         Path scoreboard=root.resolve("huds/vanillahud-scoreboard.json"),fps=root.resolve("huds/fps-local.json");
         Map<String,Object> localScore=local(Converter.VH+"ScoreboardHud"),localFps=local(Converter.EH+"FpsHud");
         Converter.write(scoreboard,localScore);Converter.write(fps,localFps);
+        localScore=Converter.read(scoreboard);localFps=Converter.read(fps);
         List<Object> boxes=new ArrayList<>();if(src!=null){boxes.add(src);Map<String,Object> copy=new LinkedHashMap<>(src);copy.put("identifier","fps");boxes.add(copy);}
         Converter c=new Converter(new Converter.Profile(Converter.map("lastDisplayWidth",1920,"lastDisplayHeight",1080,"boxes",boxes,"scoreboard",Converter.map("enabled",true,"showNumbers",false),"showFPS",Converter.map("enabled",true),"showPing",Converter.map("enabled",true)),"anonymous"),root);
         c.targetW=960;c.targetH=540;c.repairLayout=true;c.convert();
@@ -40,7 +41,7 @@ public final class MissingPositionTest {
     public static class Native extends UniversalLayoutTest.FakeHud {
         public float getX(){return px;} public float getY(){return py;}
         public boolean fail;
-        @Override public void setAbsolutePosition(float x,float y){if(fail&&x>0){px=0;py=0;return;}super.setAbsolutePosition(x,y);}
+        @Override public void setAbsolutePosition(float x,float y){if(fail&&x>0){fail=false;px=0;py=0;return;}super.setAbsolutePosition(x,y);}
     }
     static void nativeChecks()throws Exception{
         Map<String,Object> valid=source("scoreboard",.99,.5,170,180,"MIDDLE_RIGHT");
@@ -57,6 +58,9 @@ public final class MissingPositionTest {
             check(!CounterLayout.plan(expected,Collections.singletonMap("good",new double[]{vp[0]*2,vp[1]*2}),vp[0],vp[1],0,0).containsKey("good"),"oversize native HUD entered layout solver");
             LiveHudImport.placeNative(Native.class,hud,valid,vp[0],vp[1],plan.get("good"));
             check(hud.clear&&hud.px>0&&hud.py>0,"valid source no longer moves");
+            float oldX=hud.px,oldY=hud.py;hud.fail=true;boolean failed=false;
+            try{LiveHudImport.placeNative(Native.class,hud,valid,vp[0],vp[1],plan.get("good"));}catch(IllegalStateException ex){failed=true;}
+            check(failed&&hud.px==oldX&&hud.py==oldY,"native origin rollback failed");
             Map<String,Object> corner=source("fps",0,0,50,20,"TOP_LEFT");
             check(HudPositionGuard.usable(corner),"explicit top-left rejected");
             LiveHudImport.placeNative(Native.class,hud,corner,vp[0],vp[1],new double[]{0,0});

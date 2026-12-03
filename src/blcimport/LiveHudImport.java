@@ -129,7 +129,7 @@ public final class LiveHudImport {
             // usable layout in place instead of saving a failed move.
             try{
                 double actualX=((Number)hc.getMethod("getX").invoke(hud)).doubleValue(),actualY=((Number)hc.getMethod("getY").invoke(hud)).doubleValue();
-                if(!Double.isFinite(actualX)||!Double.isFinite(actualY)||(actualX<.5&&actualY<.5&&(xy[0]>=.5||xy[1]>=.5)))throw new IllegalStateException("Native position reset to origin");
+                if(!Double.isFinite(actualX)||!Double.isFinite(actualY)||(actualX<.5&&actualY<.5&&(xy[0]>=.5||xy[1]>=.5)&&old.x!=null&&old.y!=null&&(old.x>=.5||old.y>=.5)))throw new IllegalStateException("Native position reset to origin");
             }catch(NoSuchMethodException ignored){}
         }catch(Exception ex){old.restore();throw ex;}
     }
