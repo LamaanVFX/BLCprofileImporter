@@ -1,0 +1,52 @@
+plugins { id 'java' }
+
+group = 'blcimport'
+def metadata = new groovy.json.JsonSlurper().parse(file('resources/fabric.mod.json'))
+version = metadata.version.toString()
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+sourceSets {
+    stubs {
+        java.srcDirs = ['build-stubs']
+        resources.srcDirs = []
+    }
+    main {
+        java.srcDirs = ['src']
+        resources.srcDirs = ['resources']
+    }
+    test {
+        java.srcDirs = ['tests']
+        resources.srcDirs = []
+    }
+}
+dependencies {
+    compileOnly sourceSets.stubs.output
+    testCompileOnly sourceSets.stubs.output
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-proc:none']
+}
+tasks.named('compileJava') { dependsOn tasks.named('stubsClasses') }
+tasks.named('jar') {
+    archiveFileName = "blc-profile-importer-${project.version}+1.8.9-ornithe.jar"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.register('verifyJar') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def f = tasks.named('jar').get().archiveFile.get().asFile
+        def z = new java.util.zip.ZipFile(f)
+        try {
+            assert z.getEntry('fabric.mod.json') != null
+            assert z.getEntry('blcimport/Client.class') != null
+            assert z.getEntry('blcprofileimporter.mixins.json') != null
+            assert !z.entries().toList().any { it.name.startsWith('net/fabricmc/') || it.name.startsWith('org/spongepowered/') }
+            println "Verified archive structure: ${f.name}"
+        } finally { z.close() }
+    }
+}

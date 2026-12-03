@@ -1,0 +1,30 @@
+name: Build importer with Gradle
+on:
+  push:
+    branches: [gradle-build, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Compile and verify archive
+        run: gradle --no-daemon clean jar verifyJar
+      - name: Determine source version
+        id: version
+        run: |
+          python -c 'import json; print("version="+json.load(open("resources/fabric.mod.json"))["version"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: importer-${{ steps.version.outputs.version }}-compile-only
+          path: build/libs/*.jar
+          if-no-files-found: error
