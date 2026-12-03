@@ -12,5 +12,5 @@ $sources = @(Get-ChildItem src -Recurse -Filter *.java | ForEach-Object FullName
 & javac --release 8 -proc:none -cp $cp -d build/classes @sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item resources/* build/classes -Recurse -Force
-& jar cf 'build/blc-profile-importer-1.4.2+1.8.9-ornithe.jar' -C build/classes .
+& jar cf 'build/blc-profile-importer-1.4.3+1.8.9-ornithe.jar' -C build/classes .
 exit $LASTEXITCODE

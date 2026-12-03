@@ -11,10 +11,10 @@ final class LayoutRepair {
  static final Path POLICY=Paths.get("blc-import","layout-mode.txt");
  static boolean enabledAtRuntime(){
   try{Files.createDirectories(POLICY.getParent());
-   if(!Files.exists(POLICY))Files.write(POLICY,Arrays.asList("repair","# repair = resolve ambiguous aligned overlaps; exact = decoded BLC coordinates only"),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+   if(!Files.exists(POLICY))Files.write(POLICY,Arrays.asList("exact","# repair = optional inferred aligned-overlap repair; exact = preserve decoded BLC coordinates"),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
    for(String s:Files.readAllLines(POLICY,StandardCharsets.UTF_8)){s=s.trim();if(!s.isEmpty()&&!s.startsWith("#"))return !s.equalsIgnoreCase("exact");}
   }catch(Exception e){System.err.println("[BLC Importer] Layout policy unavailable: "+e);}
-  return true;
+  return false;
  }
  // Mapping is only used to exclude disabled/unmapped boxes from collision tests.
  static final String[][] MAPPED={{"fps","showFPS"},{"cps","showCPS"},{"tps","showTps"},{"ping","showPing"},{"reach display","reachDisplay"},{"coordinates","coordinates"},{"potion status","potionStatus"},{"keystrokes","keyStroke"},{"togglesprint","toggleSprint"},{"scoreboard","scoreboard"},{"boss bar","bossBar"},{"bedwars upgrade display","bedwarsDisplayMod"},{"armor status","armorStatus"},{"direction","showDirection"},{"saturation","saturation"},{"combo counter","comboCounter"},{"memory","memoryDisplay"},{"pack display","resourcePackDisplay"},{"server address","serverAddress"},{"clock","clock"},{"speedometer","speedometer"},{"item counter","itemCounter"},{"item tracker","itemTracker"},{"mousekey-tracker","mouse"},{"uptime","uptime"}};

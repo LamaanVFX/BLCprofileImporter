@@ -88,8 +88,9 @@ public final class LiveHudImport {
         if(potionBox(box)){growth=potionAnchor(box,w,h);setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor",growth));}
         setNative(hud,"growthAnchor",Converter.typed("HudAnchor",growth));
         setNative(hud,"layoutRefW",w);setNative(hud,"layoutRefH",h);
-        hc.getMethod("setAbsolutePosition",float.class,float.class).invoke(hud,(float)xy[0],(float)xy[1]);
         hc.getMethod("setPosSchema",int.class).invoke(hud,1);
+        if(!potionBox(box))try{setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor","Auto"));}catch(NoSuchMethodException ignored){}
+        hc.getMethod("setAbsolutePosition",float.class,float.class).invoke(hud,(float)xy[0],(float)xy[1]);
     }
     static boolean potionBox(Map<String,Object> b){return "potion status".equalsIgnoreCase(Converter.str(b.get("identifier"),""));}
     static String potionAnchor(Map<String,Object> b,double w,double h){double[] r=Converter.sourceRect(b,w,h);int ax=CounterLayout.pinned(b,r,w,h,true),ay=CounterLayout.pinned(b,r,w,h,false)==2?2:0;String[][] a={{"TopLeft","Top","TopRight"},{"Left","Center","Right"},{"BottomLeft","Bottom","BottomRight"}};return a[ay][ax];}
@@ -226,7 +227,7 @@ public final class LiveHudImport {
             Map<String,double[]> positions=phase>=6?CounterLayout.plan(expected,measures,w,h,hotbarX,hotbarW):Collections.emptyMap();
             for(Map.Entry<String,Object> e:expected.entrySet()){
                 Map<String,Object> vals=Converter.obj(e.getValue()),box=Converter.sub(vals,"__blcBox");Object found=matched.get(e.getKey());
-                if(found==null){if(phase>0&&!Converter.bool(vals.get("hidden"),false))log.add("Live HUD not found: "+e.getKey());continue;}
+                if(found==null){if(phase>0&&!Converter.bool(vals.get("hidden"),false)){log.add("Live HUD not found: "+e.getKey());if(phase<20)retry=true;}continue;}
                 used.add(found);Object tree=getTree.invoke(found);
                 try{
                     boolean hotbar=Converter.bool(vals.get("__hotbar"),false);if(hotbar){hotbarMembers.add(found);hotbarValues=vals;}
@@ -273,19 +274,20 @@ public final class LiveHudImport {
                         applyHotbar(found,vals,w,h,viewport);hc.getMethod("updateAndRecalculate").invoke(found);
                     }else if(!box.isEmpty()){
                         double bw=((Number)hc.getMethod("getScaledWidth").invoke(found)).doubleValue(),bh=((Number)hc.getMethod("getScaledHeight").invoke(found)).doubleValue();
-                        if(bw<=1||bh<=1){if(phase<10){retry=true;continue;} // conditional HUDs (reach/potions etc.) may have no content yet
+                        if(bw<=1||bh<=1){if(phase<20){retry=true;continue;} // conditional HUDs (reach/potions etc.) may have no content yet
                             bw=Converter.num(box.get("width"),0)*w/Math.max(1,Converter.num(box.get("screenWidth"),1920));bh=Converter.num(box.get("height"),0)*h/Math.max(1,Converter.num(box.get("screenHeight"),1080));log.add("Used source dimensions for collapsed HUD: "+e.getKey());}
                         double[] xy=positions.get(e.getKey());if(potionBox(box))xy=potionPlacement(box,w,h,bw,bh);else if(xy==null)xy=CounterLayout.place(box,w,h,bw,bh);
                         double beforeX=((Number)hc.getMethod("getX").invoke(found)).doubleValue(),beforeY=((Number)hc.getMethod("getY").invoke(found)).doubleValue();
                         if(phase>=7&&Math.abs(beforeX-xy[0])<=.75&&Math.abs(beforeY-xy[1])<=.75){hc.getMethod("save").invoke(found);log.add("Verified placement "+e.getKey()+" = ("+beforeX+","+beforeY+") target=("+xy[0]+","+xy[1]+") size="+bw+"x"+bh+" viewport="+w+"x"+h+" scale="+viewport);applied++;continue;}
-                        if(phase>=7&&phase<10)retry=true;
+                        if(phase>=7&&phase<20)retry=true;
+                        if(phase>=20)log.add("UNVERIFIED PLACEMENT "+e.getKey()+": target=("+xy[0]+","+xy[1]+") readback=("+beforeX+","+beforeY+")");
                         // OneConfig has transient merge links in addition to the saved anchorTargetId.
                         // Clear both so a prior group cannot drag the imported HUD back to its old neighbor.
                         placeNative(hc,found,box,w,h,xy);
                         log.add("Native placement "+e.getKey()+" target=("+xy[0]+","+xy[1]+") actual=("+hc.getMethod("getX").invoke(found)+","+hc.getMethod("getY").invoke(found)+") viewport="+w+"x"+h+" size="+bw+"x"+bh);
                     }
                     if(phase>0){hc.getMethod("save").invoke(found);applied++;}
-                }catch(Exception ex){log.add("Live HUD failed: "+e.getKey()+" / "+(ex.getCause()==null?ex:ex.getCause()));}
+                }catch(Exception ex){log.add("Live HUD failed: "+e.getKey()+" / "+(ex.getCause()==null?ex:ex.getCause()));if(phase>=6&&phase<20&&!box.isEmpty())retry=true;}
             }
             hm.getMethod("invalidate").invoke(null);
             if((phase==0||phase==6)&&!hotbarMembers.isEmpty()){
