@@ -8,7 +8,7 @@ import java.util.*;
  * No named layout targets, fixed screen positions or automatic hotbar relocation.
  * Exact mode skips inference; decoded coordinates remain the source of truth. */
 final class LayoutRepair {
- static final Path POLICY=Paths.get("blc-import","layout-mode.txt");
+ static final Path POLICY=Paths.get("blc-import","layout-mode-v2.txt");
  static boolean enabledAtRuntime(){
   try{Files.createDirectories(POLICY.getParent());
    if(!Files.exists(POLICY))Files.write(POLICY,Arrays.asList("exact","# repair = optional inferred aligned-overlap repair; exact = preserve decoded BLC coordinates"),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);

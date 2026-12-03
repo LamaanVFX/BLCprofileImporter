@@ -18,13 +18,20 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Compile and verify archive
-        run: gradle --no-daemon clean jar verifyJar
+        run: gradle --no-daemon clean jar verifyJar standaloneRegression
       - name: Determine source version
         id: version
         run: |
           python -c 'import json; print("version="+json.load(open("resources/fabric.mod.json"))["version"])' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: importer-${{ steps.version.outputs.version }}-compile-only
+          name: importer-${{ steps.version.outputs.version }}
           path: build/libs/*.jar
+      - name: Package source code
+        run: |
+          zip -q -r blc-profile-importer-source.zip src resources build-stubs tests README.md TEST-RESULTS.txt build.sh build.ps1 build.gradle settings.gradle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: importer-source-${{ steps.version.outputs.version }}
+          path: blc-profile-importer-source.zip
           if-no-files-found: error

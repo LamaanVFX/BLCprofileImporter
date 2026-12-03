@@ -107,3 +107,5 @@ Source grid: 1296 independent rectangle/viewport cases, 1080p/1440p, physical/lo
 
 FullProfileGridTest: exit 0
 Full profile matrix: 44 complete imports; 320 HUD rectangle checks; 3003 non-HUD file comparisons across destination resolutions; Cera unchanged.
+
+v1.4.3: GitHub Actions runs fixture-independent Java regression suites, including independent expected rectangles for direct/coarse lattices, local grids, mixed boxes, stale metadata and multiple destination viewports. Prior fixture-specific coordinate assertions describe v1.4.2, not proof of v1.4.3 correctness. No live Minecraft test or KSBA fixture verification is claimed.

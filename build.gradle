@@ -50,3 +50,17 @@ tasks.register('verifyJar') {
         } finally { z.close() }
     }
 }
+
+tasks.register('standaloneRegression') {
+    dependsOn tasks.named('testClasses')
+    doLast {
+        ['EditorScaleTest','HotbarGroupTest','HudImportTest','LiveScaleRegressionTest',
+         'RefinementTest','ControlsAndResolutionTest','VisualSettingsTest',
+         'UniversalLayoutTest','IndependentLayoutTest'].each { testName ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "blcimport.${testName}"
+            }
+        }
+    }
+}
