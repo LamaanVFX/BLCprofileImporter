@@ -8,8 +8,7 @@ final class SourceViewport {
     final double width,height,logicalW,logicalH;
     final int scale,matched,samples;
     private SourceViewport(double w,double h,int s,int hit,int count){width=w;height=h;scale=s;logicalW=Math.ceil(w/s);logicalH=Math.ceil(h/s);matched=hit;samples=count;}
-    private static boolean usable(Map<String,Object> b){return validCoordinate(b.get("xPosition"))&&validCoordinate(b.get("yPosition"))&&Converter.num(b.get("width"),0)>0&&Converter.num(b.get("height"),0)>0;}
-    private static boolean validCoordinate(Object raw){Object v=Converter.value(raw);return v instanceof Number&&Double.isFinite(((Number)v).doubleValue());}
+    private static boolean usable(Map<String,Object> b){return b.containsKey("xPosition")&&b.containsKey("yPosition")&&Converter.num(b.get("width"),0)>0&&Converter.num(b.get("height"),0)>0;}
     private static boolean informative(double v){return v>0&&v<1&&Math.abs(v-.5)>1e-5;}
     private static double error(double v,double grid){return Math.abs(v*grid-Math.rint(v*grid));}
     private static boolean match(double a,double b){return Math.abs(a-b)<=3;}
@@ -22,117 +21,144 @@ final class SourceViewport {
         for(Canvas x:cs)if(match(x.w,w)&&match(x.h,h)){if(display)x.display=true;else x.boxes++;return;}
         Canvas x=new Canvas(w,h);x.display=display;x.boxes=display?0:1;cs.add(x);
     }
-    /** All candidates use the same physical canvas and an explicit coordinate model.
-     * A finer integer lattice necessarily contains many coarser lattices. Lattice
-     * membership alone is not sufficient evidence of quadrant-local offsets. */
-    private static final class Evidence {
-        final Canvas canvas;final int scale,hits,n,key;final double err,clip,overlap;
-        Evidence(Canvas c,int s,List<Map<String,Object>> boxes,Converter conv){
-            canvas=c;scale=s;int count=0,ok=0;double e=0;
-            for(Map<String,Object> b:boxes)if(usable(b))for(boolean x:new boolean[]{true,false}){
-                double v=Converter.num(b.get(x?"xPosition":"yPosition"),.5);
-                if(informative(v)){double a=error(v,Math.ceil((x?c.w:c.h)/s));count++;e+=a;if(a<.025)ok++;}
-            }
-            hits=ok;n=count;err=e;key=keySpacingEvidence(conv,c.w,s);
-            List<double[]> rects=new ArrayList<>();double clipped=0,collisions=0;
-            for(Map<String,Object> b:layoutBoxes(conv)){
-                double[] r=unclamped(b,c.w,c.h,s);
-                clipped+=clipping(r,c.w,c.h);
-                for(double[] p:rects)collisions+=intersection(r,p);
-                rects.add(r);
-            }
-            clip=clipped;overlap=collisions;
+    // A source box's fractions are saved on the GUI lattice, not the framebuffer.
+    // Width/height are physical pixels. Display metadata can be zero or describe
+    // a later monitor, and stale screenWidth fields may describe an earlier one.
+    // Ignore dimensionless placeholders and prefer actual visible, mapped boxes.
+    private static List<Map<String,Object>> evidenceBoxes(Converter c,boolean active){
+        List<Map<String,Object>> out=new ArrayList<>();
+        Set<String> mapped=new HashSet<>();
+        for(String[] pair:LayoutRepair.MAPPED){
+            mapped.add(pair[0]);Map<String,Object> b=c.boxes.get(pair[0]);
+            if(b!=null&&usable(b)&&(!active||c.enabled(c.m(pair[1]))))out.add(b);
         }
+        if(c.enabled(c.m("keyStroke"))&&!c.boxes.containsKey("keystrokes")){
+            Set<String> enabled=new HashSet<>();
+            for(Object o:Converter.arr(c.m("keyStroke").get("childMods"))){
+                Map<String,Object> child=Converter.obj(o);
+                if(Converter.bool(child.get("enabled"),true))enabled.add("keystrokekey-"+Converter.str(child.get("keyName"),"").toLowerCase(Locale.ROOT)+"-"+(int)Converter.num(child.get("id"),-1));
+            }
+            for(String id:enabled){Map<String,Object>b=c.boxes.get(id);if(b!=null&&usable(b))out.add(b);}
+        }
+        if(out.isEmpty())for(Map<String,Object>b:c.boxes.values())if(usable(b))out.add(b);
+        return out.size()>128?new ArrayList<>(out.subList(0,128)):out;
+    }
+    private static final class Fit {
+        int n,hits;double error;
+        void add(double v,double grid){if(!informative(v))return;n++;double e=SourceViewport.error(v,grid);error+=e;if(e<.025)hits++;}
         double ratio(){return n==0?0:hits/(double)n;}
-        double score(){
-            // Use actual display metadata, rather than allowing stale box metadata
-            // to win merely because more boxes were last edited at that resolution.
-            // Overlap/clipping are evidence only: they never relocate a HUD.
-            return ratio()*4+(n==0?0:1-err/n)*.35
-                +(canvas.display?2:0)+(key>0?8:key<0?-8:0)
-                -clip*7-overlap*5+(scale==1?.18:0);
-        }
     }
-    static boolean validCanvas(double w,double h){return w>=320&&h>=240&&w<=16384&&h<=16384;}
-    // Enabled boxes are the only ones whose rectangles describe a visible layout.
-    // Nested children are already represented by their group, so do not count
-    // them as collisions. All names here are format identifiers, not layout targets.
-    static List<Map<String,Object>> layoutBoxes(Converter c){
-        Set<String> disabled=new HashSet<>(),enabledKeys=new HashSet<>();
-        for(String[] p:LayoutRepair.MAPPED)if(!c.enabled(c.m(p[1])))disabled.add(p[0]);
-        for(Object o:Converter.arr(c.m("keyStroke").get("childMods"))){
-            Map<String,Object> b=Converter.obj(o);
-            if(Converter.bool(b.get("enabled"),true))enabledKeys.add("keystrokekey-"+Converter.str(b.get("keyName"),"").toLowerCase(Locale.ROOT)+"-"+(int)Converter.num(b.get("id"),-1));
-        }
-        Set<String> children=new HashSet<>();
-        for(Map<String,Object> b:c.boxes.values())for(Object o:Converter.arr(b.get("boxes")))children.add(Converter.str(Converter.obj(o).get("identifier"),"").toLowerCase(Locale.ROOT));
-        List<Map<String,Object>> active=new ArrayList<>();
-        for(Map.Entry<String,Map<String,Object>> entry:c.boxes.entrySet()){
-            String id=entry.getKey();Map<String,Object> b=entry.getValue();
-            if(!usable(b)||disabled.contains(id)||children.contains(id))continue;
-            if(id.startsWith("keystrokekey-")&&(!c.enabled(c.m("keyStroke"))||c.boxes.containsKey("keystrokes")||!enabledKeys.isEmpty()&&!enabledKeys.contains(id)))continue;
-            active.add(b);
-        }
-        // A sparse synthetic or older export may not include master settings.
-        // Keep unknown box identifiers as evidence; never infer disabled widgets.
-        return active;
+    private static Fit fit(List<Map<String,Object>> boxes,double gw,double gh){
+        Fit f=new Fit();for(Map<String,Object>b:boxes){f.add(Converter.num(b.get("xPosition"),.5),gw);f.add(Converter.num(b.get("yPosition"),.5),gh);}return f;
     }
-    static double coordinate(double v,double anchor,double extent,int scale){
-        return anchor+(v-anchor)*Math.ceil(extent/scale)/extent;
-    }
-    static double[] unclamped(Map<String,Object> b,double w,double h,int s){
-        double x=Converter.num(b.get("xPosition"),.5),y=Converter.num(b.get("yPosition"),.5);
+    private static boolean actualFormat(Converter c){return c.d.containsKey("defaultModMode")&&c.d.get("guiMod") instanceof Map;}
+    private static double[] rawRect(Map<String,Object>b,Canvas c,int s){
+        double x=Converter.num(b.get("xPosition"),.5),y=Converter.num(b.get("yPosition"),.5),bw=Converter.num(b.get("width"),0),bh=Converter.num(b.get("height"),0);
         String q=Converter.str(b.get("quadrant"),"").toUpperCase(Locale.ROOT);
         double ax=Converter.axis(q,true,x)*.5,ay=Converter.axis(q,false,y)*.5;
-        double bw=Converter.num(b.get("width"),0),bh=Converter.num(b.get("height"),0);
-        return new double[]{coordinate(x,ax,w,s)*w-ax*bw,coordinate(y,ay,h,s)*h-ay*bh,bw,bh};
+        return new double[]{ax*c.w+(x-ax)*Math.ceil(c.w/s)-ax*bw,ay*c.h+(y-ay)*Math.ceil(c.h/s)-ay*bh,bw,bh};
     }
-    static double clipping(double[] r,double w,double h){
-        double area=r[2]*r[3];if(area<=0)return 0;
-        double inside=Math.max(0,Math.min(w,r[0]+r[2])-Math.max(0,r[0]))*Math.max(0,Math.min(h,r[1]+r[3])-Math.max(0,r[1]));
-        return Math.max(0,1-inside/area);
-    }
-    static double intersection(double[] a,double[] b){
+    private static double overlap(double[] a,double[] b){
         double area=Math.min(a[2]*a[3],b[2]*b[3]);if(area<=0)return 0;
         double hit=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]));
-        // Ignore slight outline/padding contact.
-        return Math.max(0,hit/area-.05);
+        return Math.max(0,hit/area-.12);
+    }
+    private static final class Evidence {
+        final Canvas canvas;final int scale,key;final Fit active,all;
+        final double collisions,clipped;final int sector;
+        Evidence(Canvas c,int s,List<Map<String,Object>> visible,List<Map<String,Object>> boxes,Converter conv){
+            canvas=c;scale=s;active=fit(visible,Math.ceil(c.w/s),Math.ceil(c.h/s));all=fit(boxes,Math.ceil(c.w/s),Math.ceil(c.h/s));key=keySpacingEvidence(conv,c.w,s);
+            List<double[]> rects=new ArrayList<>();double bad=0,coll=0;int outside=0;
+            for(Map<String,Object>b:visible){
+                double[] r=rawRect(b,c,s);double area=r[2]*r[3];
+                if(area>0)bad+=1-Math.max(0,Math.min(c.w,r[0]+r[2])-Math.max(0,r[0]))*Math.max(0,Math.min(c.h,r[1]+r[3])-Math.max(0,r[1]))/area;
+                for(double[] p:rects)coll+=overlap(r,p);rects.add(r);
+                String q=Converter.str(b.get("quadrant"),"").toUpperCase(Locale.ROOT);
+                if(!q.isEmpty())for(boolean x:new boolean[]{true,false}){
+                    double v=Converter.num(b.get(x?"xPosition":"yPosition"),.5),a=Converter.axis(q,x,v)*.5;
+                    if(Math.abs((v-a)*Math.ceil((x?c.w:c.h)/s)/(x?c.w:c.h))>.36)outside++;
+                }
+            }
+            collisions=coll;clipped=bad;sector=outside;
+        }
+        double score(boolean format,int total){
+            // Exact lattice votes dominate; do not reward a larger alias merely
+            // for also containing the same integer samples. Source-format prior
+            // is only used with supported lattice samples.
+            double ratio=active.ratio(),metadata=Math.min(1,canvas.boxes/(double)Math.max(1,total));
+            double local=scale==3&&active.n>=3&&ratio>=.78?(format?2.5:1.0):0;
+            return ratio*12+all.ratio()*2+local+metadata*.65+(canvas.display?.15:0)
+                +(key>0?5:key<0?-7:0)-Math.min(1.4,clipped*.7)-Math.min(2.0,collisions*.7)-Math.min(2,sector*.5)
+                -(scale==1?0:Math.abs(scale-3)*.35);
+        }
+    }
+    private static double canonicalAspect(double w,double h){
+        double a=w/h;for(double standard:new double[]{16d/9,16d/10,4d/3,21d/9,32d/9})if(Math.abs(a-standard)<.003)return standard;return a;
     }
     static SourceViewport detect(Converter c){
         List<Canvas> canvases=new ArrayList<>();
         double dw=Converter.num(c.d.get("lastDisplayWidth"),0),dh=Converter.num(c.d.get("lastDisplayHeight"),0);
         add(canvases,dw,dh,true);
-        List<Map<String,Object>> boxes=new ArrayList<>(c.boxes.values());
-        for(Map<String,Object> b:boxes)add(canvases,Converter.num(b.get("screenWidth"),0),Converter.num(b.get("screenHeight"),0),false);
-        if(canvases.isEmpty())return null;
-        Evidence best=null,second=null;double bestScore=-Double.MAX_VALUE,secondScore=-Double.MAX_VALUE;
-        for(Canvas canvas:canvases){
-            // When the source declares a valid framebuffer, use it consistently.
-            if(validCanvas(dw,dh)&&!canvas.display)continue;
-            Evidence direct=new Evidence(canvas,1,boxes,c);
-            for(int s=1;s<=6;s++){
-                Evidence ev=s==1?direct:new Evidence(canvas,s,boxes,c);
-                if(s!=1){
-                    if(ev.key<0)continue;
-                    boolean lattice=ev.n>=4&&ev.ratio()>=.65&&ev.ratio()>direct.ratio()+.08;
-                    boolean geometry=ev.clip+ev.overlap+.12<direct.clip+direct.overlap;
-                    if(ev.key<=0&&!lattice&&!geometry)continue;
+        int total=0;for(Map<String,Object>b:c.boxes.values()){
+            double w=Converter.num(b.get("screenWidth"),0),h=Converter.num(b.get("screenHeight"),0);
+            if(w>=320&&h>=240&&w<=16384&&h<=16384){add(canvases,w,h,false);total++;}
+        }
+        List<Map<String,Object>> visible=evidenceBoxes(c,true),all=evidenceBoxes(c,false);
+        boolean format=actualFormat(c);
+        // Recover a missing or stale framebuffer from the two-dimensional integer
+        // lattice. Search plausible GUI heights for each observed aspect ratio;
+        // only add candidates with independent X and Y support. This also handles
+        // dimensions never present in any metadata field (e.g. exported offline).
+        Set<Double> aspects=new LinkedHashSet<>();for(Canvas cv:canvases)aspects.add(canonicalAspect(cv.w,cv.h));if(aspects.isEmpty())aspects.add(16d/9);
+        if(format||canvases.isEmpty()){
+            for(double aspect:aspects){
+                int added=0;
+                for(int gh=240;gh<=1440&&added<32;gh++){
+                    int physicalH=gh*3,physicalW=(int)Math.round(physicalH*aspect);
+                    double gw=Math.ceil(physicalW/3d);
+                    Fit f=fit(visible,gw,gh);if(f.n<5||f.ratio()<.88)continue;
+                    Fit fx=new Fit(),fy=new Fit();
+                    for(Map<String,Object>b:visible){fx.add(Converter.num(b.get("xPosition"),.5),gw);fy.add(Converter.num(b.get("yPosition"),.5),gh);}
+                    if(fx.n<2||fy.n<2||fx.ratio()<.8||fy.ratio()<.8)continue;
+                    boolean exists=false;for(Canvas cv:canvases)if(match(cv.w,physicalW)&&match(cv.h,physicalH)){exists=true;break;}
+                    if(!exists){
+                        // A GUI lattice equal to an already known physical canvas
+                        // is an ambiguous alias, not evidence of a three-times larger monitor.
+                        boolean alias=false;for(Canvas cv:canvases)if((cv.boxes>0||cv.display)&&match(cv.w,gw)&&match(cv.h,gh)){alias=true;break;}
+                        if(!alias){canvases.add(new Canvas(physicalW,physicalH));added++;}
+                    }
                 }
-                double score=ev.score()+(!canvas.display?Math.min(1,canvas.boxes/(double)Math.max(1,boxes.size())):0);
-                if(score>bestScore){second=best;secondScore=bestScore;best=ev;bestScore=score;}
-                else if(score>secondScore){second=ev;secondScore=score;}
+            }
+        }
+        if(canvases.isEmpty())return null;
+        Evidence best=null,runner=null;double bestScore=-1e9,runnerScore=-1e9;
+        for(Canvas canvas:canvases){
+            Evidence direct=new Evidence(canvas,1,visible,all,c);
+            for(int s=1;s<=6;s++){
+                Evidence ev=s==1?direct:new Evidence(canvas,s,visible,all,c);
+                if(s>1){
+                    if(ev.key<0||ev.active.n<3)continue;
+                    boolean local=ev.active.ratio()>=.78&&(ev.key>0||s==3&&ev.active.ratio()>=direct.active.ratio()-.08||ev.sector<direct.sector||ev.active.ratio()>direct.active.ratio()+.08);
+                    if(!local)continue;
+                }
+                // An inferred canvas has no reliable evidence for an unrelated
+                // physical encoding; use it only for the lattice that discovered it.
+                if(canvas.boxes==0&&!canvas.display&&s!=3)continue;
+                double score=ev.score(format,total);
+                // Prefer the smallest supported lattice when two canvases fit the
+                // same samples. Do not choose a multiple simply because it is bigger.
+                score-=Math.log(Math.max(1,Math.ceil(canvas.h/s)/360d))*.45;
+                if(score>bestScore){runner=best;runnerScore=bestScore;best=ev;bestScore=score;}
+                else if(score>runnerScore){runner=ev;runnerScore=score;}
             }
         }
         if(best==null)return null;
-        // Explicit override is optional and independent of profile name/resolution.
-        // It is useful for genuinely ambiguous legacy exports that omit unit metadata.
-        int forced=0;
-        try{String v=System.getProperty("blcimport.sourceGrid","auto").trim();if(!v.equalsIgnoreCase("auto"))forced=Integer.parseInt(v);}catch(RuntimeException ignored){}
-        if(forced>=1&&forced<=6)best=new Evidence(best.canvas,forced,boxes,c);
-        c.report.add(String.format(Locale.ROOT,"Source model: grid=%d score=%.3f clipping=%.3f overlap=%.3f keyEvidence=%d%s",best.scale,best.score(),best.clip,best.overlap,best.key,
-            second==null?"":String.format(Locale.ROOT,"; runner-up grid=%d score=%.3f",second.scale,secondScore)));
-        if(forced==0&&second!=null&&second.scale!=best.scale&&bestScore-secondScore<.5)c.report.add("AMBIGUOUS SOURCE GRID: coordinate encodings are indistinguishable from saved metadata; automatic result is not guaranteed. Optional JVM override: -Dblcimport.sourceGrid=1 (normalized) or 2..6 (quadrant-local).");
-        return new SourceViewport(best.canvas.w,best.canvas.h,best.scale,best.hits,best.n);
+        // Explicit override is useful when a sparse export is truly ambiguous.
+        int forced=0;try{forced=Integer.parseInt(System.getProperty("blcimport.sourceGrid","0"));}catch(RuntimeException ignored){}
+        if(forced>=1&&forced<=6)best=new Evidence(best.canvas,forced,visible,all,c);
+        c.report.add(String.format(Locale.ROOT,"Source lattice choice: %.0fx%.0f / %d; %d/%d active samples, %d/%d mapped samples; lastDisplay %.0fx%.0f; score %.3f%s",best.canvas.w,best.canvas.h,best.scale,best.active.hits,best.active.n,best.all.hits,best.all.n,dw,dh,bestScore,runner==null?"":String.format(Locale.ROOT,"; next %.0fx%.0f / %d %.3f",runner.canvas.w,runner.canvas.h,runner.scale,runnerScore)));
+        if(runner!=null&&bestScore-runnerScore<.35)c.report.add("SOURCE GRID AMBIGUOUS: saved coordinates fit multiple source lattices; result inferred, not guaranteed.");
+        return new SourceViewport(best.canvas.w,best.canvas.h,best.scale,best.active.hits,best.active.n);
     }
     // Standalone sibling geometry is an independent unit test: the stored delta
     // between adjacent keys should be close to their width in the same units.
@@ -156,49 +182,27 @@ final class SourceViewport {
     }
     Map<String,Object> normalize(Map<String,Object> original){
         Map<String,Object> b=new LinkedHashMap<>(original);
-        if(!validCoordinate(b.get("xPosition"))||!validCoordinate(b.get("yPosition"))){b.remove("xPosition");b.remove("yPosition");return b;}
+        if(!(Converter.value(b.get("xPosition")) instanceof Number)||!(Converter.value(b.get("yPosition")) instanceof Number)){b.remove("xPosition");b.remove("yPosition");return b;}
         double x=Converter.num(b.get("xPosition"),.5),y=Converter.num(b.get("yPosition"),.5);
-        double bw=Converter.num(b.get("screenWidth"),0),bh=Converter.num(b.get("screenHeight"),0);
-        double sw=width,sh=height;
-        // Do not pick an independent grid for each axis. With mixed metadata,
-        // only a two-axis lattice advantage can establish an alternate canvas.
-        // A single sample landing on an integer pixel is not evidence.
-        if(validCanvas(bw,bh)&&(!match(bw,width)||!match(bh,height))){
-            double oldX=error(x,logicalW),oldY=error(y,logicalH);
-            double newX=error(x,Math.ceil(bw/scale)),newY=error(y,Math.ceil(bh/scale));
-            if(scale>1&&informative(x)&&informative(y)&&newX<.025&&newY<.025&&oldX>.10&&oldY>.10){sw=bw;sh=bh;}
-        }
-        int selected=scale;
-        // Some exports have a few boxes saved in a different coordinate encoding.
-        // Switch the entire rectangle only on independent integer-lattice evidence;
-        // one coordinate or a matching HUD identifier is never enough.
-        if(System.getProperty("blcimport.sourceGrid","auto").equalsIgnoreCase("auto")&&informative(x)&&informative(y)){
-            double dx=error(x,sw),dy=error(y,sh),lx=error(x,Math.ceil(sw/scale)),ly=error(y,Math.ceil(sh/scale));
-            if(scale>1&&dx<.025&&dy<.025&&lx+ly>.30&&clipping(unclamped(b,sw,sh,1),sw,sh)<.10)selected=1;
-            else if(scale==1&&dx+dy>.30){
-                int matchScale=0;
-                for(int candidate=2;candidate<=6;candidate++)if(error(x,Math.ceil(sw/candidate))<.025&&error(y,Math.ceil(sh/candidate))<.025&&clipping(unclamped(b,sw,sh,candidate),sw,sh)<.10){if(matchScale!=0){matchScale=0;break;}matchScale=candidate;}
-                if(matchScale>0)selected=matchScale;
-            }
-        }
         String q=Converter.str(b.get("quadrant"),"").toUpperCase(Locale.ROOT);
         double ax=Converter.axis(q,true,x)*.5,ay=Converter.axis(q,false,y)*.5;
+        // The same lattice is used for both axes. Individual stale metadata
+        // cannot redefine the source framebuffer. Switch only if an entire
+        // box demonstrably uses physical coordinates, not on a single rounding hit.
+        int s=scale;
+        if(scale>1&&informative(x)&&informative(y)&&error(x,width)<.025&&error(y,height)<.025
+            &&error(x,logicalW)+error(y,logicalH)>.30)s=1;
         b.put("__rawX",x);b.put("__rawY",y);
-        b.put("xPosition",coordinate(x,ax,sw,selected));b.put("yPosition",coordinate(y,ay,sh,selected));
-        b.put("__sourceGridX",selected);b.put("__sourceGridY",selected);
-        b.put("screenWidth",sw);b.put("screenHeight",sh);
-        if(selected>1)b.put("__sourceLogicalGrid",true);else b.remove("__sourceLogicalGrid");
-        b.put("__sourceGridScale",selected);
+        b.put("xPosition",ax+(x-ax)*Math.ceil(width/s)/width);b.put("yPosition",ay+(y-ay)*Math.ceil(height/s)/height);
+        b.put("__sourceGridX",s);b.put("__sourceGridY",s);
+        b.put("screenWidth",width);b.put("screenHeight",height);
+        if(s>1)b.put("__sourceLogicalGrid",true);else b.remove("__sourceLogicalGrid");
+        b.put("__sourceGridScale",s);
         return b;
     }
     void apply(Converter c){
-        for(Map.Entry<String,Map<String,Object>> e:c.boxes.entrySet()){
-            Map<String,Object> raw=e.getValue(), decoded=normalize(raw);e.setValue(decoded);
-            if(!decoded.containsKey("xPosition")||!decoded.containsKey("yPosition"))continue;
-            double[] r=Converter.sourceRect(decoded,width,height);
-            c.report.add(String.format(Locale.ROOT,"Decoded %s: raw=(%.8f,%.8f), grid=%d, rect=(%.2f,%.2f,%.2f,%.2f)",e.getKey(),Converter.num(raw.get("xPosition"),0),Converter.num(raw.get("yPosition"),0),(int)Converter.num(decoded.get("__sourceGridScale"),scale),r[0],r[1],r[2],r[3]));
-        }
-        c.report.add("Source viewport: "+(int)width+"x"+(int)height+" framebuffer, "+(int)logicalW+"x"+(int)logicalH+" anchor grid (GUI "+scale+", "+matched+"/"+samples+" coordinate samples); coordinate model selected from lattice, visible bounds and sibling geometry.");
+        for(Map.Entry<String,Map<String,Object>> e:c.boxes.entrySet())e.setValue(normalize(e.getValue()));
+        c.report.add("Source viewport: "+(int)width+"x"+(int)height+" framebuffer, "+(int)logicalW+"x"+(int)logicalH+" anchor grid (GUI "+scale+", "+matched+"/"+samples+" coordinate samples); active dimensioned HUD lattice recovered before scaling.");
         // BLC can store keystrokes as individual boxes instead of a grouped box.
         // Rebuild the group's bounds from enabled children in the normalized canvas.
         if(!c.boxes.containsKey("keystrokes")){

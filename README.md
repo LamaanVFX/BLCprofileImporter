@@ -109,5 +109,12 @@ Run `blcimport.HighResolutionProfileTest` with the 1440p mixed-coordinate export
 ## 1.4.2 — resolution-independent source decoding
 Decode both 1080p and 1440p using candidate source canvases, coordinate lattices, quadrant consistency and independent key spacing; check differing per-box metadata and physical-axis evidence. Reconstruct standalone key groups at all resolutions. Default repair only resolves demonstrably aligned mixed-axis overlaps; exact mode retains decoded overlaps. Uncertain formats are inferred, not guaranteed. Re-import to regenerate source rectangles and responsive state.
 
-## v1.4.3 source geometry
-The automatic decoder compares direct normalized and quadrant-local models using source display metadata, integer lattice evidence, visible rectangle clipping/overlap and independent key spacing. It does not select layouts by name. A mixed box is switched as a whole only with independent two-axis evidence. Existing source sizes and unrelated mod settings are preserved. The new layout-mode-v2.txt defaults to exact (decoded rectangles plus measured spacing); optional repair retains the old inference. Ambiguous encodings are logged; -Dblcimport.sourceGrid=1..6 can explicitly select a known encoding. Build with Gradle and run standaloneRegression for fixture-independent tests. The supplied KSBA and previous private ZIP fixtures are not committed; real-profile and live-render tests must be run separately.
+
+## v1.4.4
+The importer recovers the source GUI lattice using dimensioned enabled HUD
+geometry rather than trusting lastDisplayWidth/Height, including when these
+are zero. No profile-specific positions are used. Default layout policy
+is conservative mixed-axis repair; set blc-import/layout-mode-v3.txt to exact
+to preserve decoded overlaps. Existing controls and mod mappings are retained.
+Original ZIPs need to be re-imported. Some ambiguous or incomplete exports
+cannot be reconstructed exactly. See TEST-RESULTS.txt for offline results.

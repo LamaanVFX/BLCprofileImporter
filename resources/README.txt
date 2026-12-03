@@ -94,3 +94,13 @@ hurt camera synchronized with BLC Animations noShake and shakeIntensity.
 
 ## 1.4.2 — resolution-independent source decoding
 Decode both 1080p and 1440p using candidate source canvases, coordinate lattices, quadrant consistency and independent key spacing; check differing per-box metadata and physical-axis evidence. Reconstruct standalone key groups at all resolutions. Default repair only resolves demonstrably aligned mixed-axis overlaps; exact mode retains decoded overlaps. Uncertain formats are inferred, not guaranteed. Re-import to regenerate source rectangles and responsive state.
+
+
+## v1.4.4
+The importer recovers the source GUI lattice using dimensioned enabled HUD
+geometry rather than trusting lastDisplayWidth/Height, including when these
+are zero. No profile-specific positions are used. Default layout policy
+is conservative mixed-axis repair; set blc-import/layout-mode-v3.txt to exact
+to preserve decoded overlaps. Existing controls and mod mappings are retained.
+Original ZIPs need to be re-imported. Some ambiguous or incomplete exports
+cannot be reconstructed exactly. See TEST-RESULTS.txt for offline results.

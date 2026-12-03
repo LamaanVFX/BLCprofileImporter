@@ -14,7 +14,7 @@ public final class HighResolutionProfileTest {
         try{
             Converter.Profile p=Converter.load(Paths.get(args[0]));
             Converter c=new Converter(p,Files.createDirectory(root.resolve("high")));
-            check(c.report.stream().anyMatch(x->x.contains("854x480 anchor grid (GUI 3, 39/42")),"1440p lattice detected");
+            check(c.report.stream().anyMatch(x->x.contains("854x480 anchor grid (GUI 3, 24/24")),"1440p lattice detected");
             check(c.boxes.get("fps").get("screenWidth").equals(2560.0),"stale 1920 metadata replaced");
             rect(c,"fps",775,1385,130,30);rect(c,"reach display",1657,1385,130,30);
             rect(c,"tps",20,1385,129,30);rect(c,"ping",161,1385,130,30);

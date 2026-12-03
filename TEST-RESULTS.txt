@@ -1,53 +1,60 @@
-BLC Profile Importer v1.4.2 — universal source-grid decoding
+BLC Profile Importer v1.4.4 — source lattice and positioning verification
 
-Root cause confirmed in v1.4.1 source: SourceViewport.detect() returned null
-for source heights <=1080 and required two boxes with matching high-resolution
-metadata. Ambiguous profiles were sent to legacy physical-coordinate decoding.
-Actual supplied 1080p profiles contain quadrant-local anchor offsets on a
-640x360 lattice and physical box sizes. The supplied 1440p profile uses
-854x480 anchor offsets, with mixed 1920x1080/2562x1440 box metadata.
+Actual recovered input geometry:
+- Banjee.zip and the original 1080p shader exports store a 640x360 anchor grid.
+  Their lastDisplayWidth/Height say 2560x1440, but this is not their saved HUD canvas.
+- BanjeeRL (1).zip uses an 854x480 anchor grid with mixed box metadata.
+- KSBA.zip also uses the 854x480 grid. Its lastDisplay fields are zero and
+  all dimensioned boxes say 1920x1080; the lattice independently recovers the
+  2560x1440 source framebuffer. No profile name is examined at runtime.
+- Dimensionless defaults are excluded from lattice evidence. Enabled mapped
+  boxes are weighted above other saved boxes. Both axes vote for a source canvas.
+  Independently supported physical boxes can be selected as a whole; individual
+  axis rounding no longer causes a coordinate to switch encodings.
+- Inferred framebuffer candidates are derived from supported logical lattices
+  and aspect ratios rather than a hard-coded 1080p/1440p profile list.
+- Source-native rectangle conversion retains declared anchors and measured
+  adjacency. Conservative mixed-axis stack repair is enabled by default in
+  blc-import/layout-mode-v3.txt (exact mode available for intentional overlaps).
+- Retained v1.4.3 live placement retry/diagnostic improvements. Inspected
+  OneConfig 1.10.1 Hud.setAbsolutePosition implementation: it consumes logical
+  top-left coordinates and derives a screen section from measured HUD bounds.
+- Mod setting and control protection logic remains unchanged from v1.4.2.
 
-Changes:
-- No source-resolution gate or profile name/fingerprint. Source canvas candidates
-  come from the display metadata and each box. Score lattice, quadrant consistency,
-  source metadata support and independent standalone-key spacing.
-- Normalize both axes and preserve size units; detect distinct local box canvases
-  and physical-axis evidence separately. Reconstruct standalone keystroke groups
-  for either source format, including 1080p.
-- Replaced the former named-HUD layout repair heuristics with a conservative
-  geometric repair of genuinely overlapping aligned stacks when original offsets
-  demonstrate a compact gap. Exact mode retains decoded overlaps. Existing
-  CounterLayout measured adjacency and hotbar-neighbour logic retained.
-- Unchanged control-preservation, mod setting mapping, native HUD apply, responsive
-  geometry, hotbar and OneConfig/VanillaHUD compatibility code.
+Independent expected source pixel rectangles (left,top,width,height):
+Banjee (1920x1080):
+  FPS      604,1047,108,25
+  Reach   1200,1047,108,25
+  Ping     144,1045,108,25
+  TPS       17,1045,108,25
+  CPS     1782, 129,122,29
+KSBA (2560x1440):
+  FPS     2428,1401,130,30
+  Reach   1622,1401,130,30
+  Speed    816,1401,130,30
+  CPS   1209.5,1270,139,32
+  Ping    2428,   5,130,30
+  TPS     2428,  35,130,30
 
-Actual decoded 1080p source examples (physical 1920x1080 reference):
-Banjee FPS left 604, TPS left 17, Ping left 144, Reach left 1200;
-Keystrokes top 11 and CPS top 129. Main Shader Ping left 608.5, Reach left 1199,
-Y-only coordinate top 965; default repair restores a demonstrated 6-pixel
-FPS/CPS gap. The supplied 1440p BanjeeRL independently expected rectangles
-continue to pass. No profile names are used by the decoder.
+Actual offline tests: 12 supplied ZIP inputs (including duplicate and earlier
+screenshot-adjusted exports), 48 full profile conversions, 356 rectangle
+checks in the full-profile matrix, 3276 non-HUD comparisons across destination
+resolutions, 16784 independent recovered-source assertions, 1296 previous
+source-grid cases, all 17 regression suites passed.
 
-Verification: JDK compilation targeting Java 8 succeeded. All 16 standalone
-regression suites passed. 11 available BLC ZIP inputs (including duplicates and
-previously corrected copies), tested as full disposable copies of the supplied
-OneClient Main profile at 1920x1080 and 2560x1440, GUI scales 2 and 3.
-44 complete conversions, 320 full-profile HUD rectangle checks and 3003 non-HUD
-file comparisons across destination resolutions. Cera configuration unchanged.
-1296 synthetic rectangle/viewport cases cover source grids, both resolutions,
-all 9 anchors, physical coordinates, stale metadata, missing display metadata,
-and exports with and without standalone keystrokes. Native placement tested
-using API mocks, not a running Minecraft instance.
+Limitations: No live Minecraft render was executed. Independent test expectations
+are calculated from the original exported numbers and observed coordinate
+convention, not direct screenshots of every original BLC layout. Some sparse or
+nonstandard exports can be mathematically ambiguous. Survival.zip has no
+dimensioned saved HUD boxes. Source canvas/scale inference cannot guarantee
+the intended positions when exports omit data or contain contradictory geometry.
+The optional system property blcimport.sourceGrid overrides the grid scale
+if a source format is known. Re-import original profiles once.
 
-Limitations: Source coordinate encodings can be mathematically ambiguous when
-different lattices fit the same samples, especially sparse exports or stale
-metadata. The decoder uses evidence, not certainty. Unknown formats and missing
-positions cannot be guaranteed. The survival ZIP does not contain dimensioned
-saved HUD boxes, so there is no geometry to recover in that case. Actual in-game
-rendering, including live behavior on different hardware and GUI scales, remains
-unverified. Re-import original ZIPs to regenerate layout state.
+Build: Java 8 bytecode compiled with JDK 21 and existing build.sh; runtime
+JAR excludes all compile stubs. GitHub branch has not been updated in this turn.
 
-Standalone test outputs:
+Test output:
 
 ArchiveTest: exit 0
 Multi-profile discovery passed
@@ -69,17 +76,18 @@ Live queue regression: all seven members, unchanged Container Scale, disabled GU
 
 PotionColorTest: exit 0
 Banjee.zip: name #FFFFFFFF, timer #FFAAAAFF
+BanjeeRL (1).zip: name #FFFFFFFF, timer #FFAAAAFF
+KSBA.zip: name #FFFFFFFF, timer #FFAAAAFF
 main shader.zip: name #FFFFFFFF, timer #FFFFAAAA
-main shader(1).zip: name #FFFFFFFF, timer #FFFFAAAA
-Cloned Profile .zip: name #FFFFFFFF, timer #FFFFAAAA
 clean.zip: name #FFFFFFFF, timer #FFFFAAAA
+Cloned Profile .zip: name #FFFFFFFF, timer #FFFFAAAA
 alt shader.zip: name #FFFFFFFF, timer #FFFFAAAA
 no shader.zip: name #FFFFFFFF, timer #FFFFAAAA
 survival.zip: name #FFFFFFFF, timer #FFAAAAFF
+main shader(1).zip: name #FFFFFFFF, timer #FFFFAAAA
 Banjee-reference-layout.zip: name #FFFFFFFF, timer #FFAAAAFF
 Banjee-screenshot-layout-v2.zip: name #FFFFFFFF, timer #FFAAAAFF
-BanjeeRL (1).zip: name #FFFFFFFF, timer #FFAAAAFF
-Potion regression passed: missing global scope, signed RGBA, independent per-effect overrides, stale overrides reset, 11 ZIP fixtures.
+Potion regression passed: missing global scope, signed RGBA, independent per-effect overrides, stale overrides reset, 12 ZIP fixtures.
 
 ProfileIsolationTest: exit 0
 Profile isolation: Banjee -> Main -> Banjee, absent/disabled HUDs, boss text-only/hidden, particle multipliers and reset, potion leading-edge position passed.
@@ -91,21 +99,22 @@ RepairLayoutTest: exit 0
 Adaptive layout: 40 measured viewport cases, 1080p decoded layouts, source overlap policy and profile-name independence passed.
 
 UniversalLayoutTest: exit 0
-Universal layout: 25 viewport cases, public native API mock, source hotbar adjacency, 11 profiles and 260 exported rectangles verified.
+Universal layout: 25 viewport cases, public native API mock, source hotbar adjacency, 12 profiles and 292 exported rectangles verified.
 
 VisualSettingsTest: exit 0
-Visual settings: 11 actual ZIPs + 4 synthetic sequential cases passed (including unchanged replay, grayscale, hurtcam reverse/reset, TOML comments).
+Visual settings: 12 actual ZIPs + 4 synthetic sequential cases passed (including unchanged replay, grayscale, hurtcam reverse/reset, TOML comments).
 
 ControlsAndResolutionTest: exit 0
-Controls and resolution: 22 recipient/profile permutations, 9 GUI scale transitions, native geometry-only reflow and manual edit protection passed.
+Controls and resolution: 24 recipient/profile permutations, 9 GUI scale transitions, native geometry-only reflow and manual edit protection passed.
 
 HighResolutionProfileTest: exit 0
-High-resolution source: 8 independently expected rectangles, 5 enabled standalone keys, 16 native viewport cases, 10 additional profile parses and physical-grid negative case passed.
+High-resolution source: 8 independently expected rectangles, 5 enabled standalone keys, 16 native viewport cases, 12 additional profile parses and physical-grid negative case passed.
 
 SourceGridTest: exit 0
 Source grid: 1296 independent rectangle/viewport cases, 1080p/1440p, physical/local, stale metadata, missing display, with and without key siblings passed.
 
 FullProfileGridTest: exit 0
-Full profile matrix: 44 complete imports; 320 HUD rectangle checks; 3003 non-HUD file comparisons across destination resolutions; Cera unchanged.
+Full profile matrix: 48 complete imports; 356 HUD rectangle checks; 3276 non-HUD file comparisons across destination resolutions; Cera unchanged.
 
-v1.4.3: GitHub Actions runs fixture-independent Java regression suites, including independent expected rectangles for direct/coarse lattices, local grids, mixed boxes, stale metadata and multiple destination viewports. Prior fixture-specific coordinate assertions describe v1.4.2, not proof of v1.4.3 correctness. No live Minecraft test or KSBA fixture verification is claimed.
+RecoveredSourceTest: exit 0
+Recovered source: 16784 independent assertions; actual Banjee and KSBA when supplied; 18 arbitrary layouts, stale/missing metadata, 16 target viewports.

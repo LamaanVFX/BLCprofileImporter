@@ -233,7 +233,7 @@ public final class Converter {
  importHurtCam();
  for(Map.Entry<String,Object> e:liveHuds.entrySet()){Map<String,Object> box=sub(obj(e.getValue()),"__blcBox");if(box.isEmpty())continue;double[] r=sourceRect(box,1,1);report.add(String.format(Locale.ROOT,"Target rect %s left=%.5f top=%.5f width=%.5f height=%.5f (normalized)",e.getKey(),r[0],r[1],r[2],r[3]));}
  reportOverlaps();
- report.add(repairLayout?"Layout mode: repair (optional geometry-only mixed-axis overlap disambiguation; inferred placements are listed above).":"Layout mode: exact (decoded positions with measured adjacent-rectangle spacing; original overlaps retained).");
+ report.add(repairLayout?"Layout mode: repair (geometry-only mixed-axis overlap disambiguation; inferred placements are listed above).":"Layout mode: exact (decoded positions with measured adjacent-rectangle spacing; original overlaps retained).");
  report.add("Limits: native fonts/metrics, multiple independently colored text runs, gradients and BLC-only layouts may differ. Native HUD properties are replayed once after OneConfig reload. Missing saved positions retain existing coordinates.");
  report.add("Only mapped options were changed; unsupported settings and custom rendering patches were retained. A mapped feature is not necessarily a complete mapping of every sub-option.");
  for(Map.Entry<String,Object> e:d.entrySet())if(obj(e.getValue()).get("enabled") instanceof Boolean&&!handled.contains(e.getKey()))report.add("Unmapped Badlion feature ("+(enabled(obj(e.getValue()))?"enabled":"disabled")+"): "+e.getKey());
