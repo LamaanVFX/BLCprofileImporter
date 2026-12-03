@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "blcprofileimporter",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "name": "BLC Profile Importer",
   "description": "Import Badlion ZIP profiles from the native OneConfig profile menu into EvergreenHUD, VanillaHUD and installed mod settings.",
   "authors": [

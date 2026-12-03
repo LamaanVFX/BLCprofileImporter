@@ -51,7 +51,7 @@ final class CounterLayout {
  }
  static Map<String,double[]> plan(Map<String,Object> expected,Map<String,double[]> measures,double w,double h,double hotbarX,double hotbarW){
   Map<String,Node> nodes=new LinkedHashMap<>();double physical=0;
-  for(Map.Entry<String,Object> e:expected.entrySet()){Map<String,Object> v=Converter.obj(e.getValue()),b=Converter.sub(v,"__blcBox");if(Converter.bool(v.get("__hotbar"),false)&&e.getKey().equals("vanillahud-hotbar.json"))physical=Converter.num(v.get("__physicalScale"),0);if(!b.isEmpty()&&!Converter.bool(v.get("hidden"),false))nodes.put(e.getKey(),new Node(e.getKey(),b,w,h,measures.get(e.getKey())));}
+  for(Map.Entry<String,Object> e:expected.entrySet()){Map<String,Object> v=Converter.obj(e.getValue()),b=Converter.sub(v,"__blcBox");if(Converter.bool(v.get("__hotbar"),false)&&e.getKey().equals("vanillahud-hotbar.json"))physical=Converter.num(v.get("__physicalScale"),0);if(HudPositionGuard.usable(b)&&!Converter.bool(v.get("hidden"),false)){Node node=new Node(e.getKey(),b,w,h,measures.get(e.getKey()));if(HudPositionGuard.fits(node.aw,node.ah,w,h))nodes.put(e.getKey(),node);}}
   // Preserve actual proximity to the source hotbar, only when the source box really is
   // beside it. No assumption that a particular mod is normally near the hotbar.
   Set<String> beside=new HashSet<>();

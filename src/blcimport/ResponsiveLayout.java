@@ -16,7 +16,7 @@ final class ResponsiveLayout {
         return f;
     }
     static boolean unchanged(Map<String,Object> old,Map<String,Object> now){return old.size()>=4&&old.equals(now);}
-    static boolean eligible(Map<String,Object> v){return Converter.bool(v.get("__hotbar"),false)||!Converter.sub(v,"__blcBox").isEmpty()&&!Converter.bool(v.get("hidden"),false);}
+    static boolean eligible(Map<String,Object> v){return Converter.bool(v.get("__hotbar"),false)||HudPositionGuard.usable(Converter.sub(v,"__blcBox"))&&!Converter.bool(v.get("hidden"),false);}
     static Map<String,Object> snapshot(Map<String,Object> expected,Map<String,Object> matched,double w,double h,double scale){
         Map<String,Object> result=new LinkedHashMap<>();
         for(Map.Entry<String,Object> e:expected.entrySet()){

@@ -118,3 +118,6 @@ Full profile matrix: 48 complete imports; 356 HUD rectangle checks; 3276 non-HUD
 
 RecoveredSourceTest: exit 0
 Recovered source: 16784 independent assertions; actual Banjee and KSBA when supplied; 18 arbitrary layouts, stale/missing metadata, 16 target viewports.
+
+## v1.4.5
+Added MissingPositionTest for recipient layout retention, new-HUD fallback, invalid/oversized rectangles, native placement guard and explicit top-left placement. CI runs synthetic regression suites; the v1.4.4 private-fixture results above describe the previous version. No live Minecraft or recipient profile verification is claimed.

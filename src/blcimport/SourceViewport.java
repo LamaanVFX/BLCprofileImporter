@@ -8,7 +8,7 @@ final class SourceViewport {
     final double width,height,logicalW,logicalH;
     final int scale,matched,samples;
     private SourceViewport(double w,double h,int s,int hit,int count){width=w;height=h;scale=s;logicalW=Math.ceil(w/s);logicalH=Math.ceil(h/s);matched=hit;samples=count;}
-    private static boolean usable(Map<String,Object> b){return b.containsKey("xPosition")&&b.containsKey("yPosition")&&Converter.num(b.get("width"),0)>0&&Converter.num(b.get("height"),0)>0;}
+    private static boolean usable(Map<String,Object> b){return HudPositionGuard.hasCoordinates(b)&&Converter.num(b.get("width"),0)>0&&Converter.num(b.get("height"),0)>0;}
     private static boolean informative(double v){return v>0&&v<1&&Math.abs(v-.5)>1e-5;}
     private static double error(double v,double grid){return Math.abs(v*grid-Math.rint(v*grid));}
     private static boolean match(double a,double b){return Math.abs(a-b)<=3;}
@@ -205,12 +205,12 @@ final class SourceViewport {
         c.report.add("Source viewport: "+(int)width+"x"+(int)height+" framebuffer, "+(int)logicalW+"x"+(int)logicalH+" anchor grid (GUI "+scale+", "+matched+"/"+samples+" coordinate samples); active dimensioned HUD lattice recovered before scaling.");
         // BLC can store keystrokes as individual boxes instead of a grouped box.
         // Rebuild the group's bounds from enabled children in the normalized canvas.
-        if(!c.boxes.containsKey("keystrokes")){
+        if(!HudPositionGuard.usable(c.boxes.getOrDefault("keystrokes",Converter.EMPTY))){
             Set<String> active=new LinkedHashSet<>();
             for(Object raw:Converter.arr(c.m("keyStroke").get("childMods"))){Map<String,Object> child=Converter.obj(raw);if(Converter.bool(child.get("enabled"),true))active.add("keystrokekey-"+Converter.str(child.get("keyName"),"").toLowerCase(Locale.ROOT)+"-"+(int)Converter.num(child.get("id"),-1));}
             Map<String,double[]> rects=new LinkedHashMap<>();double left=Double.POSITIVE_INFINITY,top=left,right=Double.NEGATIVE_INFINITY,bottom=right;String q="";
-            for(String key:active){Map<String,Object> b=c.boxes.get(key);if(b==null)continue;double[] r=Converter.sourceRect(b,width,height);if(r[2]<=0||r[3]<=0)continue;rects.put(key,r);left=Math.min(left,r[0]);top=Math.min(top,r[1]);right=Math.max(right,r[0]+r[2]);bottom=Math.max(bottom,r[1]+r[3]);if(q.isEmpty())q=Converter.str(b.get("quadrant"),"");}
-            if(!rects.isEmpty()&&right>left&&bottom>top){
+            for(String key:active){Map<String,Object> b=c.boxes.get(key);if(b==null||!HudPositionGuard.usable(b))continue;double[] r=Converter.sourceRect(b,width,height);if(r[2]<=0||r[3]<=0)continue;rects.put(key,r);left=Math.min(left,r[0]);top=Math.min(top,r[1]);right=Math.max(right,r[0]+r[2]);bottom=Math.max(bottom,r[1]+r[3]);if(q.isEmpty())q=Converter.str(b.get("quadrant"),"");}
+            if(!rects.isEmpty()&&rects.size()==active.size()&&right>left&&bottom>top){
                 double gw=right-left,gh=bottom-top;List<Object> children=new ArrayList<>();
                 for(Map.Entry<String,double[]> e:rects.entrySet()){double[] r=e.getValue();children.add(Converter.map("identifier",e.getKey(),"xPos",(r[0]-left)/gw,"yPos",(r[1]-top)/gh,"widthPercent",r[2]/gw,"heightPercent",r[3]/gh));}
                 if(q.isEmpty())q="TOP_LEFT";int ax=Converter.axis(q,true,left/width),ay=Converter.axis(q,false,top/height);

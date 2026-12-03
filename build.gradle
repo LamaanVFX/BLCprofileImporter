@@ -56,7 +56,7 @@ tasks.register('standaloneRegression') {
     doLast {
         ['EditorScaleTest','HotbarGroupTest','HudImportTest','LiveScaleRegressionTest',
          'RefinementTest','ControlsAndResolutionTest','VisualSettingsTest',
-         'UniversalLayoutTest','SourceGridTest','RecoveredSourceTest'].each { testName ->
+         'UniversalLayoutTest','SourceGridTest','RecoveredSourceTest','MissingPositionTest'].each { testName ->
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = "blcimport.${testName}"

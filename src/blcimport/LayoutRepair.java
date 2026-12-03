@@ -25,7 +25,7 @@ final class LayoutRepair {
  }
  static void apply(Converter c){
   List<R> active=new ArrayList<>();
-  for(String[] pair:MAPPED){Map<String,Object>b=c.boxes.get(pair[0]);if(b!=null&&c.enabled(c.m(pair[1]))&&Converter.bool(b.get("__sourceLogicalGrid"),false)&&b.containsKey("__rawX")&&b.containsKey("__rawY")){
+  for(String[] pair:MAPPED){Map<String,Object>b=c.boxes.get(pair[0]);if(b!=null&&HudPositionGuard.usable(b)&&c.enabled(c.m(pair[1]))&&Converter.bool(b.get("__sourceLogicalGrid"),false)&&b.containsKey("__rawX")&&b.containsKey("__rawY")){
     R r=new R(pair[0],b);if(r.r[2]>0&&r.r[3]>0)active.add(r);
   }}
   // If two decoded rectangles overlap along one axis, but are very closely

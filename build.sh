@@ -12,4 +12,4 @@ else
 fi
 javac --release 8 -proc:none -cp "$CP" -d build/classes $(find src -name '*.java')
 cp -r resources/. build/classes/
-jar cf build/blc-profile-importer-1.4.4+1.8.9-ornithe.jar -C build/classes .
+jar cf build/blc-profile-importer-1.4.5+1.8.9-ornithe.jar -C build/classes .

@@ -39,7 +39,7 @@ public final class LiveHudImport {
         throw new IllegalArgumentException("Incompatible value for "+type.getName());
     }
     private static String current=""; private static Map<String,Object> manifest,responsiveState; private static int phase,stableFrames; private static double stableW,stableH,stableScale; private static final List<String> log=new ArrayList<>();
-    private static final Set<String> POSITION=new HashSet<>(Arrays.asList("section","growthAnchor","relativeX","relativeY","layoutRefW","layoutRefH","posSchema","movedByPlayer"));
+    private static final Set<String> POSITION=HudPositionGuard.LOCATION;
     public static synchronized void afterReload(){current="";manifest=null;responsiveState=null;phase=0;stableFrames=0;}
     private static void applyTree(Object tree,Map<String,Object> values,boolean hud,boolean geometry,String label)throws Exception{
         Class<?> tc=Class.forName("org.polyfrost.oneconfig.api.config.v1.Tree"),pc=Class.forName("org.polyfrost.oneconfig.api.config.v1.Property");
@@ -78,19 +78,60 @@ public final class LiveHudImport {
     }
     // Only public API methods are used here. In particular setSnapEdgeX/Y are private
     // in the installed OneConfig; attempting getMethods() on them aborts placement.
-    static void placeNative(Class<?> hc,Object hud,Map<String,Object> box,float w,float h,double[] xy)throws Exception{
-        hc.getMethod("clearAnchor").invoke(hud);hc.getMethod("clearMergeLink$hud").invoke(hud);
-        setNative(hud,"anchorTargetId","");setNative(hud,"groupPath","");
-        for(Method m:hc.getMethods())if(m.getName().equals("setSnapEdgesKeepingPosition")&&m.getParameterCount()==2){
-            Class<?>[] types=m.getParameterTypes();m.invoke(hud,Enum.valueOf(types[0].asSubclass(Enum.class),"None"),Enum.valueOf(types[1].asSubclass(Enum.class),"None"));break;
+    // Fail closed: invalid source/target geometry never touches the native HUD.
+    // Snapshot actual native properties before mutating anchors. If a version-specific
+    // setter fails, restore the former position and anchor configuration.
+    static final class NativePositionSnapshot {
+        final Object hud;
+        final Map<String,Object> saved=new LinkedHashMap<>();
+        final Map<String,Method> setters=new LinkedHashMap<>();
+        final Method absolute;
+        Float x,y;
+        NativePositionSnapshot(Class<?> hc,Object hud)throws Exception{
+            this.hud=hud;
+            absolute=hc.getMethod("setAbsolutePosition",float.class,float.class);
+            try{x=((Number)hc.getMethod("getX").invoke(hud)).floatValue();y=((Number)hc.getMethod("getY").invoke(hud)).floatValue();}catch(Exception ignored){}
+            for(String key:HudPositionGuard.LOCATION){
+                String suffix=Character.toUpperCase(key.charAt(0))+key.substring(1);
+                try{
+                    Object value;
+                    try{value=hud.getClass().getMethod("get"+suffix).invoke(hud);}catch(NoSuchMethodException noGetter){value=hud.getClass().getMethod("is"+suffix).invoke(hud);}
+                    for(Method m:hud.getClass().getMethods())if(m.getName().equals("set"+suffix)&&m.getParameterCount()==1){saved.put(key,value);setters.put(key,m);break;}
+                }catch(Exception ignored){}
+            }
         }
-        String growth=CounterLayout.growth(box,w,h);
-        if(potionBox(box)){growth=potionAnchor(box,w,h);setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor",growth));}
-        setNative(hud,"growthAnchor",Converter.typed("HudAnchor",growth));
-        setNative(hud,"layoutRefW",w);setNative(hud,"layoutRefH",h);
-        hc.getMethod("setPosSchema",int.class).invoke(hud,1);
-        if(!potionBox(box))try{setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor","Auto"));}catch(NoSuchMethodException ignored){}
-        hc.getMethod("setAbsolutePosition",float.class,float.class).invoke(hud,(float)xy[0],(float)xy[1]);
+        void restore(){
+            if(x!=null&&y!=null&&Float.isFinite(x)&&Float.isFinite(y))try{absolute.invoke(hud,x,y);}catch(Exception ignored){}
+            for(Map.Entry<String,Object> e:saved.entrySet())try{setters.get(e.getKey()).invoke(hud,e.getValue());}catch(Exception ignored){}
+        }
+    }
+    static void placeNative(Class<?> hc,Object hud,Map<String,Object> box,float w,float h,double[] xy)throws Exception{
+        if(!HudPositionGuard.safeTarget(box,w,h,xy))return;
+        NativePositionSnapshot old=new NativePositionSnapshot(hc,hud);
+        // Resolve mandatory public methods before the first mutation.
+        Method clear=hc.getMethod("clearAnchor"),merge=hc.getMethod("clearMergeLink$hud"),schema=hc.getMethod("setPosSchema",int.class);
+        try{
+            clear.invoke(hud);merge.invoke(hud);
+            setNative(hud,"anchorTargetId","");setNative(hud,"groupPath","");
+            for(Method m:hc.getMethods())if(m.getName().equals("setSnapEdgesKeepingPosition")&&m.getParameterCount()==2){
+                Class<?>[] types=m.getParameterTypes();m.invoke(hud,Enum.valueOf(types[0].asSubclass(Enum.class),"None"),Enum.valueOf(types[1].asSubclass(Enum.class),"None"));break;
+            }
+            String growth=CounterLayout.growth(box,w,h);
+            if(potionBox(box)){growth=potionAnchor(box,w,h);setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor",growth));}
+            setNative(hud,"growthAnchor",Converter.typed("HudAnchor",growth));
+            setNative(hud,"layoutRefW",w);setNative(hud,"layoutRefH",h);
+            schema.invoke(hud,1);
+            if(!potionBox(box))try{setNative(hud,"selfAnchorPoint",Converter.typed("HudAnchor","Auto"));}catch(NoSuchMethodException ignored){}
+            try{setNative(hud,"ignoreModPosition",true);}catch(NoSuchMethodException ignored){}
+            try{setNative(hud,"movedByPlayer",true);}catch(NoSuchMethodException ignored){}
+            old.absolute.invoke(hud,(float)xy[0],(float)xy[1]);
+            // Detect an unexpected native origin immediately; leave the last
+            // usable layout in place instead of saving a failed move.
+            try{
+                double actualX=((Number)hc.getMethod("getX").invoke(hud)).doubleValue(),actualY=((Number)hc.getMethod("getY").invoke(hud)).doubleValue();
+                if(!Double.isFinite(actualX)||!Double.isFinite(actualY)||(actualX<.5&&actualY<.5&&(xy[0]>=.5||xy[1]>=.5)))throw new IllegalStateException("Native position reset to origin");
+            }catch(NoSuchMethodException ignored){}
+        }catch(Exception ex){old.restore();throw ex;}
     }
     static boolean potionBox(Map<String,Object> b){return "potion status".equalsIgnoreCase(Converter.str(b.get("identifier"),""));}
     static String potionAnchor(Map<String,Object> b,double w,double h){double[] r=Converter.sourceRect(b,w,h);int ax=CounterLayout.pinned(b,r,w,h,true),ay=CounterLayout.pinned(b,r,w,h,false)==2?2:0;String[][] a={{"TopLeft","Top","TopRight"},{"Left","Center","Right"},{"BottomLeft","Bottom","BottomRight"}};return a[ay][ax];}
@@ -226,7 +267,10 @@ public final class LiveHudImport {
             if(phase>=6)for(Map.Entry<String,Object> e:matched.entrySet())try{Object hud=e.getValue();double bw=((Number)hc.getMethod("getScaledWidth").invoke(hud)).doubleValue(),bh=((Number)hc.getMethod("getScaledHeight").invoke(hud)).doubleValue();measures.put(e.getKey(),new double[]{bw,bh});if(id(e.getKey()).equals("vanillahud-hotbar")){hotbarW=bw;hotbarX=((Number)hc.getMethod("getX").invoke(hud)).doubleValue();}}catch(Exception ignored){}
             Map<String,double[]> positions=phase>=6?CounterLayout.plan(expected,measures,w,h,hotbarX,hotbarW):Collections.emptyMap();
             for(Map.Entry<String,Object> e:expected.entrySet()){
-                Map<String,Object> vals=Converter.obj(e.getValue()),box=Converter.sub(vals,"__blcBox");Object found=matched.get(e.getKey());
+                Map<String,Object> vals=Converter.obj(e.getValue()),box=Converter.sub(vals,"__blcBox");
+                boolean validBox=HudPositionGuard.usable(box),hotbarEntry=Converter.bool(vals.get("__hotbar"),false);
+                if(!validBox&&!hotbarEntry){if(!box.isEmpty()&&phase==0)log.add("POSITION SKIPPED "+e.getKey()+": "+HudPositionGuard.reason(box));vals=HudPositionGuard.styleOnly(vals);box=Converter.EMPTY;}
+                Object found=matched.get(e.getKey());
                 if(found==null){if(phase>0&&!Converter.bool(vals.get("hidden"),false)){log.add("Live HUD not found: "+e.getKey());if(phase<20)retry=true;}continue;}
                 used.add(found);Object tree=getTree.invoke(found);
                 try{
@@ -250,7 +294,8 @@ public final class LiveHudImport {
                             hc.getMethod("setTextPolyColor",color.getClass()).invoke(found,color);
                         }
                         if(hotbar)applyHotbar(found,vals,w,h,viewport);
-                        else if(!box.isEmpty())nativeKeys(found,vals,"groupPath","anchorTargetId","anchorPoint","selfAnchorPoint","anchorOffsetX","anchorOffsetY","section","growthAnchor","posSchema");
+                        // Ordinary HUD position/anchor changes are deferred until valid measured placement.
+                        // No saved anchor is cleared during the style-only pass.
                         hc.getMethod("updateAndRecalculate").invoke(found);
                     }else if(phase==3){
                         if(Converter.bool(box.get("__fitWidth"),false)){
@@ -276,7 +321,9 @@ public final class LiveHudImport {
                         double bw=((Number)hc.getMethod("getScaledWidth").invoke(found)).doubleValue(),bh=((Number)hc.getMethod("getScaledHeight").invoke(found)).doubleValue();
                         if(bw<=1||bh<=1){if(phase<20){retry=true;continue;} // conditional HUDs (reach/potions etc.) may have no content yet
                             bw=Converter.num(box.get("width"),0)*w/Math.max(1,Converter.num(box.get("screenWidth"),1920));bh=Converter.num(box.get("height"),0)*h/Math.max(1,Converter.num(box.get("screenHeight"),1080));log.add("Used source dimensions for collapsed HUD: "+e.getKey());}
+                        if(!HudPositionGuard.fits(bw,bh,w,h)){log.add("POSITION SKIPPED "+e.getKey()+": invalid native size "+bw+"x"+bh+" at "+w+"x"+h);if(phase<20)retry=true;continue;}
                         double[] xy=positions.get(e.getKey());if(potionBox(box))xy=potionPlacement(box,w,h,bw,bh);else if(xy==null)xy=CounterLayout.place(box,w,h,bw,bh);
+                        if(!HudPositionGuard.safeTarget(box,w,h,xy)){log.add("POSITION SKIPPED "+e.getKey()+": unsafe computed target "+Arrays.toString(xy));continue;}
                         double beforeX=((Number)hc.getMethod("getX").invoke(found)).doubleValue(),beforeY=((Number)hc.getMethod("getY").invoke(found)).doubleValue();
                         if(phase>=7&&Math.abs(beforeX-xy[0])<=.75&&Math.abs(beforeY-xy[1])<=.75){hc.getMethod("save").invoke(found);log.add("Verified placement "+e.getKey()+" = ("+beforeX+","+beforeY+") target=("+xy[0]+","+xy[1]+") size="+bw+"x"+bh+" viewport="+w+"x"+h+" scale="+viewport);applied++;continue;}
                         if(phase>=7&&phase<20)retry=true;

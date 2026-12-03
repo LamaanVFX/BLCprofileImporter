@@ -118,3 +118,6 @@ is conservative mixed-axis repair; set blc-import/layout-mode-v3.txt to exact
 to preserve decoded overlaps. Existing controls and mod mappings are retained.
 Original ZIPs need to be re-imported. Some ambiguous or incomplete exports
 cannot be reconstructed exactly. See TEST-RESULTS.txt for offline results.
+
+## v1.4.5: missing-position safety
+Only usable dimensioned source rectangles can move existing HUDs. Missing, placeholder, invalid or off-screen coordinates leave recipient layout and scale unchanged. New HUDs without saved positions use a non-corner fallback. Style-only replay cannot clear anchors or enter resolution reflow. Valid explicit top-left placements remain supported. Native placement rejects unsafe origin targets and attempts rollback on failure. Logs identify skipped geometry. This does not infer an intended layout from an export with missing information.
